@@ -30,6 +30,7 @@ public final class Spike {
             long[][] pipes = new long[2][4];
             for (int r = 1; r < 4; r++) { pipes[0][r] = g.pipeline(code, "RAYS=" + r); if (both) pipes[1][r] = g.pipeline(code, "RAYS=" + r, "TRIANGLES"); }
             Gpu.Buf params = g.buffer(1024, 1), image = g.buffer(W * H * 4L, 0), depth = g.buffer(W * H * 4L, 0), near = g.buffer(W * H * 4L, 0), stats = g.buffer(W * H * 4L, 0);
+            long cut = g.pipeline(code, "RAYS=2", "SHADOW_REACH=16384");   // traced shadows to a quarter of the distance only
             for (String view : a.get("views").split(",")) for (String half : a.get("half").split(",")) {
                 Scene s = Scene.load(Path.of("captures", view + ".view"), Integer.parseInt(half));
                 long before = Arrays.stream(s.tiles).mapToLong(t -> t.run.length).sum(), after = s.trim();
@@ -43,7 +44,7 @@ public final class Spike {
                     System.out.printf("   triangles: %.1f M quads, %.0f MB (%.0f before packing), built in %.0f ms of GPU time%n", quads / 1e6, t.bytes() / 1048576.0, t.looseBytes / 1048576.0, t.buildMs);
                 }
                 int ground = s.highest(s.px, s.pz);
-                float[][] eyes = {{ground + 2, 0}, {ground + 60, -8}, {Math.max(ground, 63) + 300, -20}};
+                float[][] eyes = {{ground + 2, 0}, {ground + 60, -8}, {Math.max(ground, 63) + Float.parseFloat(a.getOrDefault("fly", "300")), a.containsKey("fly") ? -5 : -20}};
                 String[] names = {"standing", "tower", "flying"};
                 for (int e = 0; e < 3; e++) {
                     double[][] sum = new double[4][4], worst = new double[4][4];     // columns flat, columns curved, triangles flat; rays
@@ -71,6 +72,12 @@ public final class Spike {
                                     long all = 0; int n = 0;
                                     for (int v : st) if (v > 0) { all += v; n++; longest = Math.max(longest, v); }
                                     share += 100.0 * n / st.length / yaws; mean += (double) all / Math.max(1, n) / yaws;
+                                }
+                                if (r == 2 && way == 1) {
+                                    int[] far = g.read(depth, W * H);
+                                    int beyond = 0;
+                                    for (int v : far) if (Float.intBitsToFloat(v) > 16384) beyond++;
+                                    System.out.printf("      %s: %.2f%% of the picture beyond 16384 blocks; sun rays to all %.3f ms, to a quarter of the distance %.3f ms%n", names[e], 100.0 * beyond / far.length, ms, g.time(cut, params.address(), W, H, runs));
                                 }
                                 if (r == 2 && y == 0 && way > 0 && a.containsKey("out")) save(g.read(image, W * H), Path.of(a.get("out"), view + "_" + half + "_" + names[e] + (way == 1 ? "_columns" : "_triangles") + ".png"));
                             }
@@ -103,8 +110,8 @@ public final class Spike {
         vec(b, cy * wide, 0, sy * wide);
         vec(b, sy * sp * tall, cp * tall, -cy * sp * tall);
         vec(b, sy * cp, sp, -cy * cp);
-        double l = Math.sqrt(0.6 * 0.6 + 0.5 * 0.5 + 0.35 * 0.35);
-        vec(b, 0.6 / l, 0.5 / l, 0.35 / l);
+        double up = Double.parseDouble(System.getProperty("sun", "0.5")), l = Math.sqrt(0.6 * 0.6 + up * up + 0.35 * 0.35);
+        vec(b, 0.6 / l, up / l, 0.35 / l);
         b.putInt(W).putInt(H).putInt(s.levels).putInt(2 * s.half).putInt(128 * s.half).putFloat(curve).putFloat(box).putFloat(c.highest);
         for (int i = 0; i < 10; i++) if (i < s.levels) { int st = 1 << i; vec4(b, s.px - s.origin[i][0] * st, s.pz - s.origin[i][1] * st, st, 1f / st); } else vec(b, 0, 0, 0);
         for (int i = 0; i < 10; i++) {

@@ -1,0 +1,17 @@
+// Drawing tests outside the game (docs/drawing-test.md). Not part of the mod.
+plugins { id 'java' }
+repositories { mavenCentral() }
+dependencies {
+    implementation project(':core')
+    for (m in ['lwjgl', 'lwjgl-vulkan', 'lwjgl-shaderc']) implementation "org.lwjgl:$m:3.3.3"
+    for (m in ['lwjgl', 'lwjgl-shaderc']) runtimeOnly "org.lwjgl:$m:3.3.3:natives-windows"
+}
+// ./gradlew :spike:run -Pargs="views=origin,south half=8,4 out=<folder>"
+tasks.register('run', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.farfield.spike.Spike'
+    workingDir = rootDir
+    jvmArgs '-Xmx10G', '-Dorg.lwjgl.util.NoChecks=true'
+    args((project.findProperty('args') ?: '').toString().split(' ').findAll { it })
+    if (project.hasProperty('validate')) environment 'VK_INSTANCE_LAYERS', 'VK_LAYER_KHRONOS_validation'
+}

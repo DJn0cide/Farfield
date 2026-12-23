@@ -1,0 +1,213 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference2 : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int16 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#ifdef TRIANGLES
+#extension GL_EXT_ray_query : require
+#endif
+// One shader for both ways of drawing. TRIANGLES: ray queries; else columns walked. RAYS: 0 near mask, 1 first hit, 2 + sun, 3 + one bounce
+const float DEEP = 512;    // the world's floor
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(buffer_reference, scalar) buffer U16 { uint16_t v[]; };
+layout(buffer_reference, scalar) buffer U32 { uint v[]; };
+layout(buffer_reference, scalar) buffer F32 { float v[]; };
+layout(buffer_reference, scalar) readonly buffer Params {
+    uint64_t tlas;
+    U32 slots;        // [level][tile of the square]: tile number, or ~0 where a finer level covers it
+    U16 tops;         // [level][tile], then [level][2 x 2 tiles]: highest block
+    U16 heights;      // [tile] 5460 entries: highest block of 1, 2, 4 .. 32 columns, each level in Morton order
+    U32 columns;      // [tile] 4096 in Morton order: first run (20 bits, from the tile's own) and number of runs
+    U32 runBase; U32 runs;   // a run: top + 512 (12 bits), colour (20 bits, 0 = air); from the top down, the last ends at -512
+    U32 quadBase; U32 quads; // colour with the side in the highest byte
+    U32 colours; U32 image; F32 depth; F32 near; U32 stats;
+    vec4 eye, right, up, forward, sun;
+    int width, height, levels, tilesWide, sideColumns;
+    float curve, nearBox, highest;
+    vec4 level[10];   // xy: eye minus the square's corner in blocks, z: blocks a column, w: 1 / z
+    ivec4 origin[10]; // xy: the square's corner in columns of the level, zw: corner of the finer square inside it
+};
+layout(push_constant) uniform Push { Params p; };
+
+struct Hit { float t; uint side; uint colour; };   // side: 0 up, 1 down, 2 -x, 3 +x, 4 -z, 5 +z
+uint steps = 0;
+
+uint morton(uvec2 c) {
+    c = (c | c << 4) & 0x0F0Fu; c = (c | c << 2) & 0x3333u; c = (c | c << 1) & 0x5555u;
+    return c.x | c.y << 1;
+}
+const uint BASE[6] = uint[](0u, 4096u, 5120u, 5376u, 5440u, 5456u);
+
+#ifndef TRIANGLES
+bool leaf(uint tile, uint code, float y0, float y1, uint entered, out float y, out uint side, out uint colour) {
+    uint w = p.columns.v[tile * 4096u + code], n = w >> 20;
+    uint r = p.runBase.v[tile] + (w & 0xFFFFFu);
+    bool found = false;
+    uint a = p.runs.v[r];
+    for (uint i = 0; i < n; i++) {
+        uint b = i + 1 < n ? p.runs.v[r + i + 1] : 0u;
+        float top = float(a & 4095u) - DEEP, bottom = float(b & 4095u) - DEEP;
+        uint col = a >> 12;
+        a = b;
+        if (top <= y0) {
+            if (y1 >= y0) break;
+            if (col == 0u) continue;
+            if (top > y1) { y = top; side = 0u; colour = col; return true; }
+            break;
+        }
+        if (col == 0u) continue;
+        if (bottom <= y0) { y = y0; side = entered; colour = col; return true; }
+        if (bottom < y1) { y = bottom; side = 1u; colour = col; found = true; }
+    }
+    return found;
+}
+
+bool march(vec3 o, vec3 d, float t, float tmax, out Hit h) {
+    float k = p.curve * dot(d.xz, d.xz);
+    vec2 dh = mix(d.xz, vec2(1e-7), lessThan(abs(d.xz), vec2(1e-7))), id = 1 / dh;
+    ivec2 up = ivec2(greaterThan(dh, vec2(0)));
+    int L = 0, m = 4, S = p.sideColumns;
+    ivec2 c;
+    for (;; L++) {
+        if (L == p.levels) return false;
+        c = ivec2(floor((o.xz + d.xz * t + p.level[L].xy) * p.level[L].w));
+        if (all(greaterThanEqual(c, ivec2(0))) && all(lessThan(c, ivec2(S)))) break;
+    }
+    uint entered = 0u;
+    float y0 = o.y + t * (d.y + k * t);
+    for (int i = 0; i < 2048; i++) {
+        steps++;
+        if (((c.x | c.y) & ~(S - 1)) != 0) {      // out of this square: go on in the next coarser one
+            if (++L >= p.levels) return false;
+            c = (c + p.origin[L - 1].xy >> 1) - p.origin[L].xy;
+            m = max(m - 1, 0);
+            continue;
+        }
+        vec4 lv = p.level[L];
+        ivec2 q = c - p.origin[L].zw;
+        bool finer = L > 0 && ((q.x | q.y) & ~(S / 2 - 1)) == 0;
+        if (finer && m < 6) {
+            ivec2 lo = 2 * (c + p.origin[L].xy) - p.origin[L - 1].xy;
+            L--;
+            c = clamp(ivec2(floor((o.xz + d.xz * t + p.level[L].xy) * p.level[L].w)), lo, lo + 1);
+            if (entered == 2u) c.x = lo.x; else if (entered == 3u) c.x = lo.x + 1; else if (entered == 4u) c.y = lo.y; else if (entered == 5u) c.y = lo.y + 1;
+            continue;
+        }
+        ivec2 cm = c >> m;
+        vec2 tb = (vec2(cm + up << m) * lv.z - lv.xy - o.xz) * id;
+        bool alongX = tb.x < tb.y;
+        float t1 = max(alongX ? tb.x : tb.y, t), te = min(t1, tmax), y1 = o.y + te * (d.y + k * te);
+        uint tile = 0u, code = 0u, top;
+        if (m >= 6) {
+            ivec2 s = c >> m;
+            top = uint(p.tops.v[m == 6 ? (L * p.tilesWide + s.y) * p.tilesWide + s.x : p.levels * p.tilesWide * p.tilesWide + (L * p.tilesWide / 2 + s.y) * p.tilesWide / 2 + s.x]);
+        } else {
+            tile = p.slots.v[(L * p.tilesWide + (c.y >> 6)) * p.tilesWide + (c.x >> 6)];
+            code = morton(uvec2(c & 63));
+            top = uint(p.heights.v[tile * 5460u + BASE[m] + (code >> 2 * m)]);
+        }
+        float H = float(top) - DEEP;
+        if (min(y0, y1) - k * (te - t) * (te - t) * 0.25 < H) {
+            if (m > 0) {
+                float slope = d.y + 2 * k * t;
+                if (y0 > H && slope < 0) {        // it can only meet something below H: go straight to where it gets there
+                    float tj = t + (H - y0) / slope;
+                    if (tj < te && tj > t) {
+                        t = tj;
+                        y0 = o.y + t * (d.y + k * t);
+                        c = clamp(ivec2(floor((o.xz + d.xz * t + lv.xy) * lv.w)), cm << m, (cm + 1 << m) - 1);
+                        entered = 0u;
+                    }
+                }
+                if (finer) {                      // m is 6 or 7 here; the same cell is one higher in the finer square
+                    if (m == 6) m = 5; else m = 6;
+                    continue;
+                }
+                m--;
+                continue;
+            }
+            float y;
+            if (leaf(tile, code, y0, y1, entered, y, h.side, h.colour)) {
+                h.t = y == y0 ? t : y0 == y1 ? t : t + (te - t) * (y - y0) / (y1 - y0);
+                return true;
+            }
+        }
+        if (t1 >= tmax) return false;
+        t = t1; y0 = y1;
+        if (y0 > p.highest && d.y + 2 * k * t >= 0) return false;
+        if (y0 < -DEEP) return false;             // fell off where no tile is loaded
+        ivec2 lo = cm << m, n = clamp(ivec2(floor((o.xz + d.xz * t + lv.xy) * lv.w)), lo, lo + (1 << m) - 1);
+        if (alongX) { n.x = up.x == 1 ? lo.x + (1 << m) : lo.x - 1; entered = up.x == 1 ? 2u : 3u; }
+        else { n.y = up.y == 1 ? lo.y + (1 << m) : lo.y - 1; entered = up.y == 1 ? 4u : 5u; }
+        ivec2 parent = n >> m + 1;
+        c = n;
+        if (m < 7 && any(notEqual(parent, cm >> 1))) m++;
+    }
+    return false;
+}
+bool blocked(vec3 o, vec3 d) { Hit h; return march(o, d, 0, 2e5, h); }
+#else
+bool march(vec3 o, vec3 d, float t, float tmax, out Hit h) {
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, accelerationStructureEXT(p.tlas), gl_RayFlagsOpaqueEXT, 0xFF, o, t, d, tmax);
+    while (rayQueryProceedEXT(q)) { }
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) return false;
+    uint w = p.quads.v[p.quadBase.v[rayQueryGetIntersectionInstanceCustomIndexEXT(q, true)] + rayQueryGetIntersectionPrimitiveIndexEXT(q, true) / 2];
+    h.t = rayQueryGetIntersectionTEXT(q, true); h.colour = w & 0xFFFFFFu; h.side = w >> 24;
+    return true;
+}
+bool blocked(vec3 o, vec3 d) {
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, accelerationStructureEXT(p.tlas), gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT, 0xFF, o, 0, d, 2e5);
+    while (rayQueryProceedEXT(q)) { }
+    return rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT;
+}
+#endif
+
+const vec3 NORMAL[6] = vec3[](vec3(0, 1, 0), vec3(0, -1, 0), vec3(-1, 0, 0), vec3(1, 0, 0), vec3(0, 0, -1), vec3(0, 0, 1));
+vec3 rgb(uint c) { uint v = p.colours.v[c]; return pow(vec3(v >> 16 & 255u, v >> 8 & 255u, v & 255u) / 255, vec3(2.2)); }
+uint hash(uint x) { x = (x ^ x >> 16) * 0x45d9f3bu; x = (x ^ x >> 16) * 0x45d9f3bu; return x ^ x >> 16; }
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (px.x >= p.width || px.y >= p.height) return;
+    uint at = px.y * p.width + px.x;
+    vec2 uv = (vec2(px) + 0.5) / vec2(p.width, p.height) * 2 - 1;
+    vec3 d = normalize(p.forward.xyz + p.right.xyz * uv.x - p.up.xyz * uv.y), o = p.eye.xyz;
+    Hit h;
+#if RAYS == 0
+    float edge = p.nearBox / max(max(abs(d.x), abs(d.z)), 1e-6);
+    p.near.v[at] = march(o, d, 0, edge, h) ? -1 : edge;
+#else
+    float from = p.near.v[at];
+    if (from < 0) { p.image.v[at] = 0x202020u; p.depth.v[at] = -1; p.stats.v[at] = 0; return; }
+    vec3 sky = mix(vec3(0.55, 0.7, 0.9), vec3(0.2, 0.4, 0.8), clamp(d.y * 2, 0, 1)), light = sky;
+    float t = -2;
+    if (march(o, d, from, 2e5, h)) {
+        t = h.t;
+        vec3 n = NORMAL[h.side], c = rgb(h.colour);
+        vec3 x = o + d * t;
+        float k = p.curve * dot(d.xz, d.xz);
+        x.y += k * t * t;                       // the land stays flat and rays bend instead
+        x += n * max(0.02, t * 2e-5);
+        vec3 sum = vec3(0.25, 0.3, 0.4);
+        float s = max(0, dot(n, p.sun.xyz));
+    #if RAYS >= 2
+        if (s > 0 && blocked(x, p.sun.xyz)) s = 0;
+    #endif
+        sum += s * vec3(1.6, 1.5, 1.3);
+    #if RAYS >= 3
+        uint r = hash(at);
+        float a = float(r & 0xFFFFu) / 65536 * 6.2832, z = float(r >> 16) / 65536 * 2 - 1;
+        Hit b;
+        if (march(x, normalize(n * 1.001 + vec3(sqrt(1 - z * z) * vec2(cos(a), sin(a)), z)), 0, 2e5, b)) sum += rgb(b.colour) * 0.3 * max(0, dot(NORMAL[b.side], p.sun.xyz));
+    #endif
+        light = mix(sky, c * sum, exp(-t / 25000));
+    }
+    uvec3 v = uvec3(pow(clamp(light, 0, 1), vec3(1 / 2.2)) * 255 + 0.5);
+    p.image.v[at] = v.x << 16 | v.y << 8 | v.z;
+    p.depth.v[at] = t;
+    p.stats.v[at] = steps;
+#endif
+}

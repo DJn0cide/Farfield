@@ -30,3 +30,7 @@ Bounce rays nearly double the cost of a full screen: T3 decides whether far land
 - A ray that falls where no tile is loaded must stop at the world's floor; searching every column there cost 5 ms.
 - Reading a missing tile's number as an index loses the card: a lost card made the test hang, not fail. Never wait for a query without a limit.
 - Not tested: NVIDIA, older Radeon cards; cost next to the rest of a frame.
+
+## Shadows only near? (2026-12-23)
+Beyond a quarter of the reach (16,384 blocks) lie 0 to 0.02 % of the pixels from the ground to 300 blocks up, 0.1 to 0.45 % at 700, 1.7 to 2.3 % at 1500: the planet's curve hides the rest.
+Leaving out the sun rays there saves 0 to 0.02 ms, with a low sun too.

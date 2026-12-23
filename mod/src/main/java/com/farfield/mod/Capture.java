@@ -4,7 +4,6 @@ import com.farfield.core.FarTile;
 import com.farfield.core.FarView;
 import com.farfield.core.TileCodec;
 import com.geoforge.core.model.ColumnSampler;
-import com.geoforge.mod.compat.dh.LodColumns;
 import com.geoforge.mod.world.GeoChunkGenerator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -24,6 +23,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Debug tool (-Dfarfield.capture): writes whole views as files for the drawing tests outside the game (spike/), then stops the server. */
 final class Capture {
     private static final FarView VIEW = new FarView(8, 8);
+    /** -Dfarfield.captureFast: without real structures, as the game makes them at first. */
+    private static final boolean STRUCTURES = !Boolean.getBoolean("farfield.captureFast");
+
+    /** -Dfarfield.captureRough: the quick first version of every tile. */
+    private static final boolean ROUGH = Boolean.getBoolean("farfield.captureRough");
 
     private Capture() {}
 
@@ -62,30 +66,18 @@ final class Capture {
         var places = VIEW.tiles(px, pz);
         FarTile[] tiles = new FarTile[places.size()];
         AtomicInteger next = new AtomicInteger();
+        var perLevel = new java.util.concurrent.atomic.AtomicLongArray(VIEW.levels());
         long t0 = System.nanoTime();
         Thread[] threads = new Thread[4];
         Throwable[] failed = {null};
         for (int i = 0; i < threads.length; i++) (threads[i] = new Thread(() -> {
-            LodColumns source = new LodColumns();
-            FarTile.Builder b = new FarTile.Builder();
-            LodColumns.Sink sink = new LodColumns.Sink() {
-                int column = -1, end;
-                @Override public void segment(int c, int from, int to, BlockState s) {
-                    if (c != column) { column = c; end = Integer.MIN_VALUE; }
-                    from = Math.max(from, end);        // Geoforge lets a building or tree start inside the ground
-                    if (to <= from) return;
-                    b.run(c, from, to, Block.getId(s));
-                    end = to;
-                }
-                @Override public void tints(int c, int grass, int foliage, int water) { if (c == 0) column = -1; b.tints(c, grass, foliage, water); }
-            };
+            TileMaker maker = new TileMaker(gen, STRUCTURES);
             try {
                 for (int k; (k = next.getAndIncrement()) < tiles.length; ) {
                     var p = places.get(k);
-                    int size = FarTile.N << p.level();
-                    b.begin();
-                    source.fill(gen, p.x() * size, p.z() * size, 1 << p.level(), FarTile.N, sink);
-                    tiles[k] = b.build(p.level(), p.x(), p.z());
+                    long t = System.nanoTime();
+                    tiles[k] = ROUGH ? maker.makeRough(p.level(), p.x(), p.z()) : maker.make(p.level(), p.x(), p.z());
+                    perLevel.addAndGet(p.level(), System.nanoTime() - t);
                 }
             } catch (Throwable t) { synchronized (failed) { failed[0] = t; } }
         })).start();
@@ -106,6 +98,9 @@ final class Capture {
                 o.writeInt(id); o.writeInt(s.getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col); o.writeByte(tint); o.writeByte(s.getLightEmission());
             }
         }
+        StringBuilder each = new StringBuilder("CAPTURE ms a tile by level:");
+        for (int l = 0; l < VIEW.levels(); l++) { int level = l; each.append(String.format(" %.1f", perLevel.get(l) / 1e6 / places.stream().filter(p -> p.level() == level).count())); }
+        Farfield.LOG.info(each.toString());
         long runs = 0;
         for (FarTile t : tiles) runs += t.runs();
         Farfield.LOG.info(String.format("CAPTURE %s at %d %d: %d tiles, %.2f M runs, %.1f MB, %.1f s", name, px, pz, tiles.length, runs / 1e6, bytes / 1e6, (System.nanoTime() - t0) / 1e9));

@@ -10,6 +10,22 @@ Build file: build.gradle.
 ### `core/build.gradle`
 Build file: core/build.gradle.
 
+## `core/src/main/java/com/farfield/api/`
+
+### `core/src/main/java/com/farfield/api/FarWorld.java`
+What a renderer sees of Farfield: planet radius, floor, request for tiles and the callback they arrive through.
+<!-- auto -->
+- L12 interface `FarWorld` — The far terrain of the Overworld being played, for whoever draws it.
+- L14 `planetRadius()` — The planet's radius in blocks: at a distance d the land lies d * d / (2 * radius) lower.
+- L17 `floor()` — World height of the lowest block.
+- L20 interface `Ready` — Takes a finished tile, on a worker thread.
+- L26 `request(quick, full, ready)` — Makes tiles: first a rough version of every place in quick (a few milliseconds each), then the real one of ...
+- L28 `current()`
+- L31 `set(world)` — Farfield's side.
+- L33 class `Current`
+- L35 `Current()`
+<!-- /auto -->
+
 ## `core/src/main/java/com/farfield/core/`
 
 ### `core/src/main/java/com/farfield/core/FarTile.java`
@@ -84,19 +100,60 @@ Build file: mod/build.gradle.
 ### `mod/src/main/java/com/farfield/mod/Capture.java`
 Debug: writes whole views to captures/.
 <!-- auto -->
-- L25 class `Capture` — Debug tool (-Dfarfield.capture): writes whole views as files for the drawing tests outside the game (spike/...
-- L28 `Capture()`
-- L30 `run(server)`
-- L43 `mountain(gen)` — A valley with the highest land around it, of those within 60,000 blocks.
-- L57 `sampler(gen)`
-- L61 `write(gen, name, px, pz)`
+- L24 class `Capture` — Debug tool (-Dfarfield.capture): writes whole views as files for the drawing tests outside the game (spike/...
+- L32 `Capture()`
+- L34 `run(server)`
+- L47 `mountain(gen)` — A valley with the highest land around it, of those within 60,000 blocks.
+- L61 `sampler(gen)`
+- L65 `write(gen, name, px, pz)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/farfield/mod/FarService.java`
+The list of wanted tiles and the low-priority threads that make them; no locks.
+<!-- auto -->
+- L18 class `FarService` — Far terrain of a Geoforge world run by this game: a list of wanted tiles and a few threads of the lowest pr...
+- L23 record `Job` — One request; next counts through quick, then through full.
+- L33 `FarService(gen)`
+- L43 `planetRadius()`
+- L48 `floor()`
+- L50 `request(quick, full, ready)`
+- L55 `work()`
+- L79 `close()` — Waits for the threads: the world's generator goes right after.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Farfield.java`
 Mod entry point; inactive without Geoforge.
 <!-- auto -->
-- L10 class `Farfield` — Far terrain data for Geoforge worlds.
-- L14 `onInitialize()`
+- L11 class `Farfield` — Far terrain data for Geoforge worlds.
+- L16 `onInitialize()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/farfield/mod/HeightCheck.java`
+Debug (-Pcheck): far tiles against generated chunks, ground and water.
+<!-- auto -->
+- L14 class `HeightCheck` — Debug tool (-Dfarfield.check="x,z;x,z"): full tiles against the chunks the game generates in the same place...
+- L17 `HeightCheck()`
+- L19 `run(server)`
+- L51 `ground(s)`
+- L55 `runs(t, k)`
+- L62 `near(c, x, z)` — Top of the ground, and of the water over it.
+- L73 `far(t, k)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/farfield/mod/TileMaker.java`
+One far tile from Geoforge's LodColumns, full or rough.
+<!-- auto -->
+- L10 class `TileMaker` — Makes tiles from Geoforge's own answer to "what is at this column", without any chunk.
+- L22 `segment(c, from, to, s)`
+- L30 `tints(c, grass, foliage, water)`
+- L32 `turn(c)`
+- L33 `writeRow()`
+- L45 `segment(c, from, to, s)`
+- L52 `tints(c, grass, foliage, water)`
+- L55 `TileMaker(gen, structures)`
+- L57 `make(level, x, z)`
+- L65 `makeRough(level, x, z)` — The same tile from a quarter of the samples or fewer, for a first look at a whole view.
+- L74 `empty(level, x, z)`
 <!-- /auto -->
 
 ## `mod/src/main/resources/`
@@ -167,11 +224,11 @@ Drawing test: runs, times and compares both ways.
 <!-- auto -->
 - L17 class `Spike` — Draws captured views both ways, times them and checks that they show the same (docs/drawing-test.md).
 - L21 `main(args)`
-- L93 `row(m, w)`
-- L95 `put(p, s, c, t, image, depth, near, stats...)`
-- L116 `vec(b, x, y, z)`
-- L117 `vec4(b, x, y, z, w)`
-- L119 `save(rgb, to)`
+- L100 `row(m, w)`
+- L102 `put(p, s, c, t, image, depth, near, stats...)`
+- L123 `vec(b, x, y, z)`
+- L124 `vec4(b, x, y, z, w)`
+- L126 `save(rgb, to)`
 <!-- /auto -->
 
 ### `spike/src/main/java/com/farfield/spike/Triangles.java`

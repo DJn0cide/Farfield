@@ -1,0 +1,12 @@
+.gradle/
+build/
+run/
+*/run/
+out/
+.idea/
+*.iml
+*.log
+.superpowers/
+debug/**/*.png
+__pycache__/
+captures/

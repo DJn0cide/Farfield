@@ -1,0 +1,41 @@
+plugins { id 'fabric-loom' version "${loom_version}" }
+
+base { archivesName = 'farfield' }
+repositories { mavenCentral() }
+
+// Geoforge and the pack, from its own checkout (build Geoforge first). Farfield does nothing without Geoforge
+def geoforge = file('../../ModCreation/mod')
+def geoforgeJar = new File(geoforge, 'build/libs/geoforge-0.1.0.jar')
+if (!geoforgeJar.exists()) throw new GradleException("Build Geoforge first: $geoforgeJar is missing")
+
+loom {
+    mods { farfield { sourceSet sourceSets.main } }
+    runs {
+        // Geoforge's own dev server folder: its world and settings are what we test against. Never both at once
+        server {
+            runDir '../../ModCreation/mod/run'
+            vmArgs '-Xmx12G', '-XX:+UseZGC', '-XX:+ZGenerational'
+            // -Pcapture="name:x,z;name:x,z": writes those views into captures/ and stops ("name:mountain" looks for one)
+            if (project.hasProperty('capture')) vmArgs "-Dfarfield.capture=${project.property('capture')}", "-Dfarfield.captureDir=${rootProject.file('captures')}"
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    implementation project(':core')
+    modImplementation files(geoforgeJar)
+    fileTree(new File(geoforge, 'libs/compat')).include('*.jar', 'nested/*.jar').each { modLocalRuntime files(it) }
+    fileTree(new File(geoforge, 'libs/perf')).include('*.jar', 'nested/*.jar').exclude { it.name.contains('natives-math') }.each { modLocalRuntime files(it) }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+// Ship the pure-Java core inside the mod jar.
+jar { from(project(':core').sourceSets.main.output) }

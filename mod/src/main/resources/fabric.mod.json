@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "farfield",
+  "version": "${version}",
+  "name": "Farfield",
+  "description": "Far terrain data for Geoforge worlds. Draws nothing itself.",
+  "authors": ["Farfield"],
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": { "main": ["com.farfield.mod.Farfield"] },
+  "depends": { "fabricloader": ">=0.16.0", "minecraft": "~1.21.1", "java": ">=21", "fabric-api": "*" },
+  "suggests": { "geoforge": "*" }
+}

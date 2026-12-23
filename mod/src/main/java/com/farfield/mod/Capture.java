@@ -76,7 +76,7 @@ final class Capture {
                 for (int k; (k = next.getAndIncrement()) < tiles.length; ) {
                     var p = places.get(k);
                     long t = System.nanoTime();
-                    tiles[k] = ROUGH ? maker.makeRough(p.level(), p.x(), p.z()) : maker.make(p.level(), p.x(), p.z());
+                    tiles[k] = ROUGH ? maker.makeRough(p.level(), p.x(), p.z()) : maker.make(p.level(), p.x(), p.z(), true);
                     perLevel.addAndGet(p.level(), System.nanoTime() - t);
                 }
             } catch (Throwable t) { synchronized (failed) { failed[0] = t; } }
@@ -101,6 +101,8 @@ final class Capture {
         StringBuilder each = new StringBuilder("CAPTURE ms a tile by level:");
         for (int l = 0; l < VIEW.levels(); l++) { int level = l; each.append(String.format(" %.1f", perLevel.get(l) / 1e6 / places.stream().filter(p -> p.level() == level).count())); }
         Farfield.LOG.info(each.toString());
+        Farfield.LOG.info("CAPTURE structures: {}", com.geoforge.mod.structure.LodStructures.report());
+        Files.write(dir.resolve(name + ".structures"), com.geoforge.mod.structure.LodStructures.list());
         long runs = 0;
         for (FarTile t : tiles) runs += t.runs();
         Farfield.LOG.info(String.format("CAPTURE %s at %d %d: %d tiles, %.2f M runs, %.1f MB, %.1f s", name, px, pz, tiles.length, runs / 1e6, bytes / 1e6, (System.nanoTime() - t0) / 1e9));

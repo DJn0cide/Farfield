@@ -52,10 +52,17 @@ final class TileMaker {
         @Override public void tints(int c, int grass, int foliage, int water) { if (c == 0) column = -1; b.tints(c, grass, foliage, water); }
     };
 
-    TileMaker(GeoChunkGenerator gen, boolean structures) { this.gen = gen; source.structures = structures; }
+    private final boolean structures;
 
-    FarTile make(int level, int x, int z) {
+    TileMaker(GeoChunkGenerator gen, boolean structures) { this.gen = gen; this.structures = structures; }
+
+    /** After make: are the structures in it, too? */
+    boolean complete() { return source.complete; }
+
+    /** @param wait for structures nobody has built yet; else the tile comes without any of them ({@link #complete}) */
+    FarTile make(int level, int x, int z, boolean wait) {
         int size = FarTile.N << level;
+        source.structures = structures; source.onlyReady = !wait;
         b.begin();
         source.fill(gen, x * size, z * size, 1 << level, FarTile.N, sink);
         return b.build(level, x, z);
@@ -64,6 +71,7 @@ final class TileMaker {
     /** The same tile from a quarter of the samples or fewer, for a first look at a whole view. */
     FarTile makeRough(int level, int x, int z) {
         int size = FarTile.N << level, step = Math.max(ROUGH, 2 << level);
+        source.structures = false;
         across = size / step; wide = FarTile.N / across; row = 0;
         b.begin();
         source.fill(gen, x * size, z * size, step, across, rough);

@@ -16,14 +16,14 @@ Build file: core/build.gradle.
 What a renderer sees of Farfield: planet radius, floor, request for tiles and the callback they arrive through.
 <!-- auto -->
 - L12 interface `FarWorld` — The far terrain of the Overworld being played, for whoever draws it.
-- L14 `planetRadius()` — The planet's radius in blocks: at a distance d the land lies d * d / (2 * radius) lower.
-- L17 `floor()` — World height of the lowest block.
-- L20 interface `Ready` — Takes a finished tile, on a worker thread.
-- L26 `request(quick, full, ready)` — Makes tiles: first a rough version of every place in quick (a few milliseconds each), then the real one of ...
-- L28 `current()`
-- L31 `set(world)` — Farfield's side.
-- L33 class `Current`
-- L35 `Current()`
+- L19 `planetRadius()` — The planet's radius in blocks: at a distance d the land lies d * d / (2 * radius) lower.
+- L22 `floor()` — World height of the lowest block.
+- L25 interface `Ready` — Takes what is finished, on a worker thread.
+- L36 `request(quick, full, built, ready)` — Makes tiles: first a rough version of every place in quick (a few milliseconds each), then the land of thos...
+- L38 `current()`
+- L41 `set(world)` — Farfield's side.
+- L43 class `Current`
+- L45 `Current()`
 <!-- /auto -->
 
 ## `core/src/main/java/com/farfield/core/`
@@ -111,21 +111,25 @@ Debug: writes whole views to captures/.
 ### `mod/src/main/java/com/farfield/mod/FarService.java`
 The list of wanted tiles and the low-priority threads that make them; no locks.
 <!-- auto -->
-- L18 class `FarService` — Far terrain of a Geoforge world run by this game: a list of wanted tiles and a few threads of the lowest pr...
-- L23 record `Job` — One request; next counts through quick, then through full.
-- L33 `FarService(gen)`
-- L43 `planetRadius()`
-- L48 `floor()`
-- L50 `request(quick, full, ready)`
-- L55 `work()`
-- L79 `close()` — Waits for the threads: the world's generator goes right after.
+- L19 class `FarService` — Far terrain of a Geoforge world run by this game: a list of wanted tiles and a few threads of the lowest pr...
+- L24 record `Job` — One request; next counts through quick, then full; nextBuilt through built.
+- L25 `Job(quick, full, built, ready)`
+- L40 `FarService(gen)`
+- L50 `planetRadius()`
+- L55 `floor()`
+- L57 `request(quick, full, built, ready)`
+- L62 `work()`
+- L77 `land(maker, j, i)`
+- L97 `build(maker, j, i)`
+- L109 `failed(what, p, e)`
+- L112 `close()` — Waits for the threads: the world's generator goes right after.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Farfield.java`
 Mod entry point; inactive without Geoforge.
 <!-- auto -->
-- L11 class `Farfield` — Far terrain data for Geoforge worlds.
-- L16 `onInitialize()`
+- L13 class `Farfield` — Far terrain data for Geoforge worlds.
+- L19 `onInitialize()`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/HeightCheck.java`
@@ -150,10 +154,11 @@ One far tile from Geoforge's LodColumns, full or rough.
 - L33 `writeRow()`
 - L45 `segment(c, from, to, s)`
 - L52 `tints(c, grass, foliage, water)`
-- L55 `TileMaker(gen, structures)`
-- L57 `make(level, x, z)`
-- L65 `makeRough(level, x, z)` — The same tile from a quarter of the samples or fewer, for a first look at a whole view.
-- L74 `empty(level, x, z)`
+- L57 `TileMaker(gen, structures)`
+- L60 `complete()` — After make: are the structures in it, too?
+- L63 `make(level, x, z, wait)` — @param wait for structures nobody has built yet; else the tile comes without any of them (#complete)
+- L72 `makeRough(level, x, z)` — The same tile from a quarter of the samples or fewer, for a first look at a whole view.
+- L82 `empty(level, x, z)`
 <!-- /auto -->
 
 ## `mod/src/main/resources/`

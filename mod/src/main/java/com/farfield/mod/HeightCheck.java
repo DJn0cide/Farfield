@@ -23,7 +23,7 @@ final class HeightCheck {
             for (String site : System.getProperty("farfield.check").split(";")) {
                 String[] at = site.split(",");
                 int tx = Math.floorDiv(Integer.parseInt(at[0]), 64), tz = Math.floorDiv(Integer.parseInt(at[1]), 64);
-                FarTile t = new TileMaker(gen, false).make(0, tx, tz), rough = new TileMaker(gen, false).makeRough(0, tx, tz);
+                FarTile t = new TileMaker(gen, false).make(0, tx, tz, true), rough = new TileMaker(gen, false).makeRough(0, tx, tz);
                 int[] off = new int[8];
                 int worst = 0, wet = 0, dryFar = 0, dryNear = 0, level_ = 0, farOff = 0;
                 String where = "", sample = "";

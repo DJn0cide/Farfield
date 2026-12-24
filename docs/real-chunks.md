@@ -25,3 +25,8 @@ server tick time, at most 3 KB for a changed chunk.
 ## Steps
 1. Store and tiles with tests. 2. Reader, thread, hooks; server check `-Preal="x,z"`: columns against the chunks, tower, restart, size, time. 3. Halcyon takes `NEWER`.
 4. Game: tower scene before and after a restart, seam at the loaded chunks, flight, tick time. 5. Validation, tests, docs, merge question.
+
+## Checked
+- Server, 2026-12-24, `-Preal="3872,-1720;-16000,-12000"`: 32,768 columns, none missing, 6 with other ground (dark hollows under trees, filled on purpose); game and region files give the same;
+  a tower 7 wide stays at levels 0 to 4 at least, also after the store was opened again; 1.0 KB a chunk (goal 3); 0.1 to 0.4 ms a loaded chunk, 2.8 ms a chunk from a region file, all on the thread of the lowest priority.
+- **Gotcha:** `FarTile.Builder` kept the tints of the tile before for columns that got none: tiles with gaps (half of all) could not be read back and were lost at the next start. A test keeps it (`aTileWithGapsCanBeReadAgain`).

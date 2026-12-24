@@ -127,7 +127,7 @@ final class RealLand implements AutoCloseable {
     private int next;
     private volatile ChunkPos lately = new ChunkPos(0, 0);
     private long lastRound;
-    long savedChunks, savedNanos;
+    long savedChunks, savedNanos, savedInAll;
 
     private void findSaved() throws IOException {
         regionDir = regions(level);
@@ -168,6 +168,7 @@ final class RealLand implements AutoCloseable {
                         if (s == null) continue;
                         parts[i] = reader.read(s);
                         savedChunks++;
+                        savedInAll++;
                         any = true;
                     }
                     if (any) read.add(tile(parts, tx, tz));

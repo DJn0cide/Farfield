@@ -39,14 +39,14 @@ One tile: 64 x 64 columns of runs, palettes, builder.
 - L33 `runs()`
 - L36 class `Builder` — Collects columns in order.
 - L43 `begin()`
-- L51 `run(c, from, to, state)` — Adds to a column; columns in rising order, runs from below to above.
-- L65 `tints(c, grass, foliage, water)`
-- L67 `build(level, x, z)`
-- L78 class `Index` — Small list of distinct values; the one asked for last is found at once.
-- L83 `Index(width)`
-- L84 `clear()`
-- L86 `of(a, b, c)`
-- L95 `is(i, a, b, c)`
+- L52 `run(c, from, to, state)` — Adds to a column; columns in rising order, runs from below to above.
+- L66 `tints(c, grass, foliage, water)`
+- L68 `build(level, x, z)`
+- L79 class `Index` — Small list of distinct values; the one asked for last is found at once.
+- L84 `Index(width)`
+- L85 `clear()`
+- L87 `of(a, b, c)`
+- L96 `is(i, a, b, c)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/farfield/core/FarView.java`
@@ -162,11 +162,12 @@ Tests of real tiles and their store: restart, towers from afar, damage.
 - L33 `highest(t)`
 - L34 `open()`
 - L36 `aTowerIsThereAfterARestartAndFromAfar()`
-- L54 `aTowerTakenDownGoesAtEveryLevel()`
-- L62 `onlyRealColumnsReplaceTheGuess()`
-- L69 `columnsOfOtherChunksStay()`
-- L79 `manyTilesManyTimes()`
-- L98 `aDamagedFileLosesTilesNotTheGame()`
+- L55 `aTileWithGapsCanBeReadAgain()` — The builder had a tile of many tints before: what is left of it must not get into a tile with gaps, that on...
+- L63 `aTowerTakenDownGoesAtEveryLevel()`
+- L71 `onlyRealColumnsReplaceTheGuess()`
+- L78 `columnsOfOtherChunksStay()`
+- L88 `manyTilesManyTimes()`
+- L107 `aDamagedFileLosesTilesNotTheGame()`
 <!-- /auto -->
 
 ## `mod/`
@@ -242,7 +243,7 @@ Mod entry point; inactive without Geoforge.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/HeightCheck.java`
-Debug (-Pcheck): far tiles against generated chunks, ground and water.
+Debug (-Pheights): far tiles against generated chunks, ground and water.
 <!-- auto -->
 - L14 class `HeightCheck` — Debug tool (-Dfarfield.check="x,z;x,z"): full tiles against the chunks the game generates in the same place...
 - L17 `HeightCheck()`
@@ -289,16 +290,16 @@ Notes loaded and changed chunks, reads them once a second on its own thread, the
 - L144 `regions(level)`
 - L145 `name(r)`
 - L148 `saved(until)` — Reads on, the region nearest to where chunks were last loaded first.
-- L187 `take(Map<Long, now)`
-- L202 `put(read)`
-- L211 `tile(of)`
-- L218 `tile(parts, tx, tz)`
-- L228 `failed(e)`
-- L231 `close()` — The last changes go in, too.
-- L244 class `Names` — Lasting numbers of blocks: the line of their name in a file that only grows.
-- L249 `Names(file)`
-- L260 `lasting(id)`
-- L270 `now(n)`
+- L188 `take(Map<Long, now)`
+- L203 `put(read)`
+- L212 `tile(of)`
+- L219 `tile(parts, tx, tz)`
+- L229 `failed(e)`
+- L232 `close()` — The last changes go in, too.
+- L245 class `Names` — Lasting numbers of blocks: the line of their name in a file that only grows.
+- L250 `Names(file)`
+- L261 `lasting(id)`
+- L271 `now(n)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/SavedChunks.java`

@@ -27,7 +27,7 @@ final class RealCheck {
                 RealLand land = open(server, gen);
                 for (LevelChunk c : chunks) land.loaded(c);
                 settle(land);
-                Farfield.LOG.info(String.format("REAL %s: %d chunks, %.2f ms each with saving, %d bytes a chunk on disk", site, land.chunks, land.nanos * 1e-6 / land.chunks, land.bytes() / 64));
+                Farfield.LOG.info(String.format("REAL %s: %d chunks, %.2f ms each with saving, %d bytes for each of all %d chunks on disk (right only in a new store)", site, land.chunks, land.nanos * 1e-6 / land.chunks, land.bytes() / (land.chunks + land.savedInAll), land.chunks + land.savedInAll));
                 int off = 0, water = 0, missing = 0, runs = 0, guessed = 0;
                 String where = "";
                 for (int t = 0; t < 4; t++) {

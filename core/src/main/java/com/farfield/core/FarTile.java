@@ -44,6 +44,7 @@ public final class FarTile {
             runs = column = 0;
             blocks.clear();
             tints.clear();
+            Arrays.fill(tint, (short) 0);        // a column may get none: real tiles have gaps
             return this;
         }
 

@@ -51,6 +51,15 @@ class RealStoreTest {
         }
     }
 
+    /** The builder had a tile of many tints before: what is left of it must not get into a tile with gaps, that one could not be read again. */
+    @Test void aTileWithGapsCanBeReadAgain() throws Exception {
+        b.begin();
+        for (int c = 0; c < 4096; c++) { b.runs().tints(c, c, c, c); b.runs().run(c, 0, 1, 7); b.mark(c, 0); }
+        b.build(0, 9, 9);
+        try (RealStore s = open()) { s.put(List.of(chunk(5, 5, 0, 0, 70, 40))); }
+        try (RealStore s = open()) { for (int l = 0; l < 5; l++) assertNotNull(s.get(l, 5 >> l, 5 >> l), "level " + l); }
+    }
+
     @Test void aTowerTakenDownGoesAtEveryLevel() throws Exception {
         try (RealStore s = open()) {
             s.put(List.of(chunk(0, 0, 0, 0, 70, 40)));

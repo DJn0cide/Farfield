@@ -34,20 +34,21 @@ One tile: 64 x 64 columns of runs, palettes, builder.
 <!-- auto -->
 - L10 class `FarTile` — 64 x 64 columns of the land, each a list of runs (bottom, top, block) from below to above; air is left out.
 - L25 `FarTile(level, x, z, start, bottom, top, bloc...)`
-- L33 `step()`
-- L34 `blockX()`
-- L35 `blockZ()`
-- L36 `runs()`
-- L39 class `Builder` — Collects columns in order.
-- L46 `begin()`
-- L55 `run(c, from, to, state)` — Adds to a column; columns in rising order, runs from below to above.
-- L69 `tints(c, grass, foliage, water)`
-- L71 `build(level, x, z)`
-- L82 class `Index` — Small list of distinct values; the one asked for last is found at once.
-- L87 `Index(width)`
-- L88 `clear()`
-- L90 `of(a, b, c)`
-- L99 `is(i, a, b, c)`
+- L33 `plain(level)` — The level of the land it lies at.
+- L35 `step()`
+- L36 `blockX()`
+- L37 `blockZ()`
+- L38 `runs()`
+- L41 class `Builder` — Collects columns in order.
+- L48 `begin()`
+- L57 `run(c, from, to, state)` — Adds to a column; columns in rising order, runs from below to above.
+- L71 `tints(c, grass, foliage, water)`
+- L73 `build(level, x, z)`
+- L84 class `Index` — Small list of distinct values; the one asked for last is found at once.
+- L89 `Index(width)`
+- L90 `clear()`
+- L92 `of(a, b, c)`
+- L101 `is(i, a, b, c)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/farfield/core/FarView.java`

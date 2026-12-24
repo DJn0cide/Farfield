@@ -4,8 +4,6 @@ import com.farfield.api.FarWorld;
 import com.farfield.core.FarTile;
 import com.farfield.core.FarView;
 import com.farfield.core.RealTile;
-import com.geoforge.mod.structure.LodStructures;
-import com.geoforge.mod.world.GeoChunkGenerator;
 
 import java.util.List;
 import java.util.Set;
@@ -15,7 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 
 /**
- * Far terrain of a Geoforge world run by this game: a list of wanted tiles and a few threads of the lowest priority. No locks: a thread of that
+ * Far terrain of one world (dimension) run by this game: a list of wanted tiles and a few threads of the lowest priority. No locks: a thread of that
  * priority can be put aside for 50 ms while it holds one, and the frame that asks for tiles would wait for it.
  */
 final class FarService implements FarWorld, AutoCloseable {
@@ -33,7 +31,7 @@ final class FarService implements FarWorld, AutoCloseable {
         }
     }
 
-    private final GeoChunkGenerator gen;
+    private final Land land;
     private final Thread[] threads = new Thread[THREADS];
     /** Full tiles being made: one that is asked for again meanwhile is handed over by whoever is at it. */
     private final Set<FarView.Place> started = ConcurrentHashMap.newKeySet();
@@ -54,8 +52,14 @@ final class FarService implements FarWorld, AutoCloseable {
     private final Set<FarView.Place> waiting = ConcurrentHashMap.newKeySet();
     private final Guesses guesses = new Guesses();
 
-    FarService(GeoChunkGenerator gen) {
-        this.gen = gen;
+    /** Whoever was asked last. One draws one world at a time: the others stop. */
+    private static volatile FarService asked;
+
+    FarService(Land land) { this.land = land; }
+
+    /** With the first request: most worlds of a game are never looked at. */
+    private synchronized void start() {
+        if (threads[0] != null || closed) return;
         for (int i = 0; i < THREADS; i++) {
             int me = i;
             threads[i] = new Thread(() -> work(me), "Farfield-" + i);
@@ -65,28 +69,29 @@ final class FarService implements FarWorld, AutoCloseable {
         for (Thread t : threads) t.start();
     }
 
-    @Override public double planetRadius() {
-        var m = gen.model();
-        return m.settings.mapWidth() / m.hScale() / (2 * Math.PI);
-    }
-
-    @Override public double latitude(double z) {
-        var m = gen.model();
-        return m.l0.latitude(m.toMapZ(z));
-    }
-
-    @Override public int floor() { return GeoChunkGenerator.MIN_Y; }
+    @Override public double planetRadius() { return land.radius(); }
+    @Override public double latitude(double z) { return land.latitude(z); }
+    @Override public int floor() { return land.floor(); }
+    @Override public boolean caves() { return land.caves(); }
 
     @Override public void request(List<FarView.Place> quick, List<FarView.Place> full, List<FarView.Place> built, Ready ready) {
+        FarService before = asked;
+        if (before != this) {
+            asked = this;
+            if (before != null) before.job = new Job(List.of(), List.of(), List.of(), null);
+            start();
+        }
         job = new Job(quick, full, built, ready);
         for (var it = waiting.iterator(); it.hasNext(); ) { FarView.Place p = it.next(); it.remove(); if (queued.add(p)) changed.add(p); }      // the old request finishes nothing any more
-        for (Thread t : threads) LockSupport.unpark(t);
+        wake();
     }
 
     @Override public void threads(int count) {
         limit = count <= 0 ? SUITS : Math.min(count, THREADS);
-        for (Thread t : threads) LockSupport.unpark(t);
+        wake();
     }
+
+    private void wake() { for (Thread t : threads) LockSupport.unpark(t); }        // unpark takes null
 
     void real(RealLand land) { real = land; }
     int remade() { return remade.get(); }
@@ -94,21 +99,21 @@ final class FarService implements FarWorld, AutoCloseable {
     /** Real land has changed there. */
     void changed(List<FarView.Place> places) {
         for (var p : places) if (queued.add(p)) changed.add(p);
-        for (Thread t : threads) LockSupport.unpark(t);
+        wake();
     }
 
     private void work(int me) {
-        TileMaker maker = null;
+        Land.Maker maker = null;
         FarTile.Builder over = new FarTile.Builder();
         boolean hurry = false;
         while (!closed) {
             if (me >= limit) { LockSupport.park(this); continue; }
-            if (maker == null) maker = new TileMaker(gen, true);
+            if (maker == null) maker = land.maker();
             Job j = job;
             int land = j.quick.size() + j.full.size(), i = j.next.get() < land ? j.next.getAndIncrement() : land;
             boolean first = i < j.quick.size();
             if (first != hurry) Thread.currentThread().setPriority((hurry = first) ? Thread.NORM_PRIORITY - 1 : Thread.MIN_PRIORITY);      // the game makes its chunks after a teleport, too, and would leave the first look nothing
-            if (i < land) { land(maker, over, j, i); continue; }
+            if (i < land) { make(maker, over, j, i); continue; }
             FarView.Place c = changed.poll();
             if (c != null) { renew(maker, over, c); continue; }
             boolean more = false;
@@ -128,7 +133,7 @@ final class FarService implements FarWorld, AutoCloseable {
 
     private RealTile real(FarView.Place p) { RealLand l = real; return l == null || p.level() >= FarTile.CAVES ? null : l.get(p); }
 
-    private void renew(TileMaker maker, FarTile.Builder b, FarView.Place p) {
+    private void renew(Land.Maker maker, FarTile.Builder b, FarView.Place p) {
         queued.remove(p);                              // first: a change from now on counts again
         Job j = job;
         if (j.ready == null || !j.ready.wants(p)) return;
@@ -144,7 +149,7 @@ final class FarService implements FarWorld, AutoCloseable {
         } catch (Throwable e) { if (!closed) failed("renewed", p, e); }
     }
 
-    private FarTile caves(TileMaker maker, FarView.Place p) {
+    private FarTile caves(Land.Maker maker, FarView.Place p) {
         Guesses.Guess g = guesses.get(p);
         if (g != null) return g.tile();
         FarTile t = maker.makeCaves(p.level() - FarTile.CAVES, p.x(), p.z());
@@ -153,7 +158,7 @@ final class FarService implements FarWorld, AutoCloseable {
     }
 
     /** With its structures. */
-    private FarTile guess(TileMaker maker, FarView.Place p) {
+    private FarTile guess(Land.Maker maker, FarView.Place p) {
         Guesses.Guess g = guesses.get(p);
         if (g != null && g.full()) return g.tile();
         FarTile t = maker.make(p.level(), p.x(), p.z(), true);
@@ -167,7 +172,7 @@ final class FarService implements FarWorld, AutoCloseable {
         if (waiting.remove(p)) changed(List.of(p));
     }
 
-    private void land(TileMaker maker, FarTile.Builder b, Job j, int i) {
+    private void make(Land.Maker maker, FarTile.Builder b, Job j, int i) {
         boolean rough = i < j.quick.size();
         FarView.Place p = rough ? j.quick.get(i) : j.full.get(i - j.quick.size());
         if (!rough && (j.complete.contains(p) || !started.add(p))) return;       // came whole at the first look
@@ -191,23 +196,23 @@ final class FarService implements FarWorld, AutoCloseable {
         } catch (Throwable e) {
             if (closed) return;
             failed("made", p, e);
-            t = TileMaker.empty(p.level(), p.x(), p.z());
+            t = FarTile.empty(p.level(), p.x(), p.z());
             stage = rough ? ROUGH : DONE;
         }
         if (stage == DONE) j.complete.add(p);
-        try { job.ready.tile(t, stage); } catch (Throwable e) { failed("taken", p, e); }
+        Ready to = job.ready;                          // whoever asks now; nobody after a change of worlds
+        if (to != null) try { to.tile(t, stage); } catch (Throwable e) { failed("taken", p, e); }
         if (!rough) started.remove(p);                 // only now: see build
         if (stage == DONE || !rough && p.level() > LAST_WITH_STRUCTURES) finished(j, p);
     }
 
-    private void build(TileMaker maker, FarTile.Builder b, Job j, int i) {
+    private void build(Land.Maker maker, FarTile.Builder b, Job j, int i) {
         FarView.Place p = j.built.get(i);
         if (j.complete.contains(p)) return;
         try {
-            int size = FarTile.N << p.level(), x = p.x() * size, z = p.z() * size;
-            var feet = LodStructures.gather(x, z, x + size, z + size, 1 << p.level(), () -> job != j || closed);
-            if (feet == null || job != j) return;                     // asked for again if it is still wanted
-            if (feet.isEmpty() && !started.contains(p)) { guesses.full(p); j.ready.done(p); }      // else another thread still has its land in hand: "nothing to add" would come before it
+            Boolean any = maker.structures(p.level(), p.x(), p.z(), () -> job != j || closed);
+            if (any == null || job != j) return;                     // asked for again if it is still wanted
+            if (!any && !started.contains(p)) { guesses.full(p); j.ready.done(p); }      // else another thread still has its land in hand: "nothing to add" would come before it
             else {
                 FarTile t = maker.make(p.level(), p.x(), p.z(), true);
                 guesses.put(t, true);
@@ -222,7 +227,8 @@ final class FarService implements FarWorld, AutoCloseable {
     /** Waits for the threads: the world's generator goes right after. */
     @Override public void close() {
         closed = true;
-        for (Thread t : threads) LockSupport.unpark(t);
-        for (Thread t : threads) try { t.join(5000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+        wake();
+        if (asked == this) asked = null;
+        for (Thread t : threads) if (t != null) try { t.join(5000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
     }
 }

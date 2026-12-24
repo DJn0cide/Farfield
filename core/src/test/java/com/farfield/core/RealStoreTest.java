@@ -75,6 +75,12 @@ class RealStoreTest {
         for (int c = 0; c < 4096; c++) assertEquals(r.has(c) ? 500 : top(guess, c), top(over, c));
     }
 
+    /** Where a world ends nothing is guessed: such a tile has no colours either. */
+    @Test void realColumnsLieOverAnEmptyGuess() {
+        FarTile t = chunk(0, 0, 0, 0, 70, 0).over(FarTile.empty(0, 0, 0), new FarTile.Builder());
+        assertEquals(70, highest(t));
+    }
+
     @Test void columnsOfOtherChunksStay() throws Exception {
         try (RealStore s = open()) {
             s.put(List.of(chunk(0, 0, 0, 0, 70, 0)));

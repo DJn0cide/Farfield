@@ -8,7 +8,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** Makes tiles from Geoforge's own answer to "what is at this column", without any chunk. One per thread. */
-final class TileMaker {
+final class TileMaker implements Land.Maker {
     private final GeoChunkGenerator gen;
     private final LodColumns source = new LodColumns();
     private final LodCaverns caves = new LodCaverns();
@@ -59,10 +59,10 @@ final class TileMaker {
     TileMaker(GeoChunkGenerator gen, boolean structures) { this.gen = gen; this.structures = structures; }
 
     /** After make: are the structures in it, too? */
-    boolean complete() { return source.complete; }
+    @Override public boolean complete() { return source.complete; }
 
     /** @param wait for structures nobody has built yet; else the tile comes without any of them ({@link #complete}) */
-    FarTile make(int level, int x, int z, boolean wait) {
+    @Override public FarTile make(int level, int x, int z, boolean wait) {
         int size = FarTile.N << level;
         source.structures = structures; source.onlyReady = !wait;
         b.begin();
@@ -71,7 +71,7 @@ final class TileMaker {
     }
 
     /** The same tile from a quarter of the samples or fewer, for a first look at a whole view. */
-    FarTile makeRough(int level, int x, int z) {
+    @Override public FarTile makeRough(int level, int x, int z) {
         int size = FarTile.N << level, step = Math.max(ROUGH, 2 << level);
         source.structures = false;
         across = size / step; wide = FarTile.N / across; row = 0;
@@ -82,7 +82,7 @@ final class TileMaker {
     }
 
     /** The deep caves under the tile (level: that of the land above, narrow columns only). */
-    FarTile makeCaves(int level, int x, int z) {
+    @Override public FarTile makeCaves(int level, int x, int z) {
         int size = FarTile.N << level;
         b.begin();
         b.tints(0, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF);
@@ -90,5 +90,9 @@ final class TileMaker {
         return b.build(FarTile.CAVES + level, x, z);
     }
 
-    static FarTile empty(int level, int x, int z) { return new FarTile.Builder().begin().build(level, x, z); }
+    @Override public Boolean structures(int level, int x, int z, java.util.function.BooleanSupplier stop) {
+        int size = FarTile.N << level;
+        var feet = com.geoforge.mod.structure.LodStructures.gather(x * size, z * size, (x + 1) * size, (z + 1) * size, 1 << level, stop::getAsBoolean);
+        return feet == null ? null : !feet.isEmpty();
+    }
 }

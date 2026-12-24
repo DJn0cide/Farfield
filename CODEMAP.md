@@ -15,17 +15,18 @@ Build file: core/build.gradle.
 ### `core/src/main/java/com/farfield/api/FarWorld.java`
 What a renderer sees of Farfield: planet radius, floor, request for tiles and the callback they arrive through.
 <!-- auto -->
-- L12 interface `FarWorld` — The far terrain of the Overworld being played, for whoever draws it.
+- L12 interface `FarWorld` — The far terrain of one of the worlds (dimensions) being played, for whoever draws it.
 - L21 `planetRadius()` — The planet's radius in blocks: at a distance d the land lies d * d / (2 * radius) lower.
 - L24 `latitude(z)` — Degrees north of the equator at a block's z.
 - L27 `floor()` — World height of the lowest block.
 - L30 interface `Ready` — Takes what is finished, on a worker thread.
 - L43 `request(quick, full, built, ready)` — Makes tiles: first a rough version of every place in quick (a few milliseconds each), then the land of thos...
 - L46 `threads(count)` — How many threads make tiles, from now on; 0: as many as suit the processor.
-- L48 `current()`
-- L51 `set(world)` — Farfield's side.
-- L53 class `Current`
-- L55 `Current()`
+- L49 `caves()` — The caves of FarTile#CAVES are there.
+- L52 `of(dimension)` — @param dimension its id, as "minecraft:overworld"; null when there is no far land there
+- L55 `set(dimension, world)` — Farfield's side; null takes it away.
+- L57 class `Worlds`
+- L59 `Worlds()`
 <!-- /auto -->
 
 ## `core/src/main/java/com/farfield/core/`
@@ -40,16 +41,17 @@ One tile: 64 x 64 columns of runs, palettes, builder.
 - L36 `blockX()`
 - L37 `blockZ()`
 - L38 `runs()`
-- L41 class `Builder` — Collects columns in order.
-- L48 `begin()`
-- L57 `run(c, from, to, state)` — Adds to a column; columns in rising order, runs from below to above.
-- L71 `tints(c, grass, foliage, water)`
-- L73 `build(level, x, z)`
-- L84 class `Index` — Small list of distinct values; the one asked for last is found at once.
-- L89 `Index(width)`
-- L90 `clear()`
-- L92 `of(a, b, c)`
-- L101 `is(i, a, b, c)`
+- L40 `empty(level, x, z)`
+- L43 class `Builder` — Collects columns in order.
+- L50 `begin()`
+- L59 `run(c, from, to, state)` — Adds to a column; columns in rising order, runs from below to above.
+- L73 `tints(c, grass, foliage, water)`
+- L75 `build(level, x, z)`
+- L86 class `Index` — Small list of distinct values; the one asked for last is found at once.
+- L91 `Index(width)`
+- L92 `clear()`
+- L94 `of(a, b, c)`
+- L103 `is(i, a, b, c)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/farfield/core/FarView.java`
@@ -95,12 +97,12 @@ A tile that knows which columns are real; laid over a guessed one, updated colum
 - L44 `runs()`
 - L45 `build(level, x, z)`
 - L48 `column(b, c, t, from)`
-- L55 `over(guess, b)` — The guessed tile with every real column in place of its own.
-- L62 `update(old, now, b)` — One with some columns taken from a newer tile of the same place; the others stay.
-- L79 `coarser(parts, level, x, z, b)` — The tile one level coarser.
-- L100 `top(t, c)`
-- L102 `same(o)`
-- L109 `sameColumn(c, o)` — Do both have the same land in column c?
+- L57 `over(guess, b)` — The guessed tile with every real column in place of its own.
+- L64 `update(old, now, b)` — One with some columns taken from a newer tile of the same place; the others stay.
+- L81 `coarser(parts, level, x, z, b)` — The tile one level coarser.
+- L102 `top(t, c)`
+- L104 `same(o)`
+- L111 `sameColumn(c, o)` — Do both have the same land in column c?
 <!-- /auto -->
 
 ### `core/src/main/java/com/farfield/core/TileCodec.java`
@@ -168,9 +170,10 @@ Tests of real tiles and their store: restart, towers from afar, damage.
 - L55 `aTileWithGapsCanBeReadAgain()` — The builder had a tile of many tints before: what is left of it must not get into a tile with gaps, that on...
 - L63 `aTowerTakenDownGoesAtEveryLevel()`
 - L71 `onlyRealColumnsReplaceTheGuess()`
-- L78 `columnsOfOtherChunksStay()`
-- L88 `manyTilesManyTimes()`
-- L107 `aDamagedFileLosesTilesNotTheGame()`
+- L79 `realColumnsLieOverAnEmptyGuess()` — Where a world ends nothing is guessed: such a tile has no colours either.
+- L84 `columnsOfOtherChunksStay()`
+- L94 `manyTilesManyTimes()`
+- L113 `aDamagedFileLosesTilesNotTheGame()`
 <!-- /auto -->
 
 ## `mod/`
@@ -183,7 +186,7 @@ Build file: mod/build.gradle.
 ### `mod/src/main/java/com/farfield/mod/BlockChanges.java`
 Doorway of the mixin, safe without Geoforge.
 <!-- auto -->
-- L7 class `BlockChanges` — For the mixin, which may not see the rest: without Geoforge none of those classes can load.
+- L7 class `BlockChanges` — For the mixin, which may not see the rest.
 - L10 `BlockChanges()`
 - L11 `note(level, pos)`
 <!-- /auto -->
@@ -216,51 +219,75 @@ Debug tool (-Pcaves): distant caves against real chunks, time a tile, what cover
 A real chunk as columns of far land: only what shows from outside.
 <!-- auto -->
 - L32 class `ChunkReader` — A real chunk as columns of far land: what can be seen from outside.
-- L45 class `Columns` — The chunk's columns: runs from bottom to top, three numbers each (from, to, block).
-- L50 `give(c, to, b)`
-- L62 class `Source` — What is needed of a chunk, from the game's memory or from its file.
-- L78 `read(chunk)`
-- L97 `read(in)`
-- L148 `beside(c, fromEdge, by)` — Ground of the column by back; at the chunk's edge as if the slope went on.
-- L152 `add(from, to, id)`
-- L158 `kind(s)`
-- L165 `look(s)`
-- L181 `ofTheLand(s)`
+- L49 `ChunkReader(level)`
+- L55 class `Columns` — The chunk's columns: runs from bottom to top, three numbers each (from, to, block).
+- L60 `give(c, to, b)`
+- L72 class `Source` — What is needed of a chunk, from the game's memory or from its file.
+- L88 `read(chunk)`
+- L107 `read(in)`
+- L164 `dark(in, x, z, top)` — The column without a thought of light, into #down.
+- L184 `beside(c, fromEdge, by)` — Ground of the column by back; at the chunk's edge as if the slope went on.
+- L189 `cut(y)` — Takes away what lies below y.
+- L194 `add(from, to, id)`
+- L200 `kind(s)`
+- L207 `look(s)`
+- L223 `ofTheLand(s)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/FarService.java`
 The list of wanted tiles and the low-priority threads that make them; no locks.
 <!-- auto -->
-- L21 class `FarService` — Far terrain of a Geoforge world run by this game: a list of wanted tiles and a few threads of the lowest pr...
-- L28 record `Job` — One request; next counts through quick, then full; nextBuilt through built.
-- L29 `Job(quick, full, built, ready)`
-- L57 `FarService(gen)`
-- L68 `planetRadius()`
+- L19 class `FarService` — Far terrain of one world (dimension) run by this game: a list of wanted tiles and a few threads of the lowe...
+- L26 record `Job` — One request; next counts through quick, then full; nextBuilt through built.
+- L27 `Job(quick, full, built, ready)`
+- L58 `FarService(land)`
+- L61 `start()` — With the first request: most worlds of a game are never looked at.
+- L72 `planetRadius()`
 - L73 `latitude(z)`
-- L78 `floor()`
-- L80 `request(quick, full, built, ready)`
-- L86 `threads(count)`
-- L91 `real(land)`
-- L92 `remade()`
-- L95 `changed(places)` — Real land has changed there.
-- L100 `work(me)`
-- L124 `laid(guess, p, b)` — With the real chunks in it.
-- L129 `real(p)`
-- L131 `renew(maker, b, p)`
-- L147 `caves(maker, p)`
-- L156 `guess(maker, p)` — With its structures.
-- L165 `finished(j, p)` — Nothing more comes for this place in this request.
-- L170 `land(maker, b, j, i)`
-- L203 `build(maker, b, j, i)`
-- L220 `failed(what, p, e)`
-- L223 `close()` — Waits for the threads: the world's generator goes right after.
+- L74 `floor()`
+- L75 `caves()`
+- L77 `request(quick, full, built, ready)`
+- L89 `threads(count)`
+- L94 `wake()`
+- L96 `real(land)`
+- L97 `remade()`
+- L100 `changed(places)` — Real land has changed there.
+- L105 `work(me)`
+- L129 `laid(guess, p, b)` — With the real chunks in it.
+- L134 `real(p)`
+- L136 `renew(maker, b, p)`
+- L152 `caves(maker, p)`
+- L161 `guess(maker, p)` — With its structures.
+- L170 `finished(j, p)` — Nothing more comes for this place in this request.
+- L175 `make(maker, b, j, i)`
+- L209 `build(maker, b, j, i)`
+- L225 `failed(what, p, e)`
+- L228 `close()` — Waits for the threads: the world's generator goes right after.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Farfield.java`
 Mod entry point; inactive without Geoforge.
 <!-- auto -->
-- L14 class `Farfield` — Far terrain data for Geoforge worlds.
-- L21 `onInitialize()`
+- L19 class `Farfield` — Far terrain data for every world of a game run on this machine: Geoforge planets, the game's own Overworld,...
+- L27 `onInitialize()`
+- L39 `land(level)`
+- L44 `open(level)`
+- L61 `close(server)`
+- L71 class `Checks` — Debug tools for Geoforge's land: a class of its own, or the game would look for Geoforge's classes without it.
+- L72 `register(late)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/farfield/mod/GeoLand.java`
+Land of a Geoforge planet; the only class besides its checks that touches Geoforge.
+<!-- auto -->
+- L8 record `GeoLand` — A Geoforge planet.
+- L9 `of(g)`
+- L11 `radius()`
+- L12 `latitude(z)`
+- L13 `floor()`
+- L14 `caves()`
+- L15 `about()`
+- L16 `maker()`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Guesses.java`
@@ -288,6 +315,107 @@ Debug (-Pheights): far tiles against generated chunks, ground and water.
 - L73 `far(t, k)`
 <!-- /auto -->
 
+### `mod/src/main/java/com/farfield/mod/Land.java`
+What a world must answer about its land, and the maker of tiles (one per thread).
+<!-- auto -->
+- L8 interface `Land` — Where guessed land comes from: Geoforge's planet (GeoLand) or any world the game makes from noise or layers...
+- L10 `radius()` — In blocks; so large that it is flat for a world that is no planet.
+- L11 `latitude(z)`
+- L12 `floor()`
+- L14 `caves()` — Does it know the big caves deep under the land?
+- L16 `about()` — Real chunks are kept as long as this stays the same.
+- L18 `maker()` — One per thread.
+- L20 interface `Maker`
+<!-- /auto -->
+
+### `mod/src/main/java/com/farfield/mod/NoiseCheck.java`
+Dev check `-Dfarfield.noise`: tiles against generated chunks, and the cost of a tile per level.
+<!-- auto -->
+- L12 class `NoiseCheck` — Debug tool (-Dfarfield.noise="x,z;x,z"): tiles of every world that is not Geoforge's against the chunks the...
+- L13 `NoiseCheck()`
+- L15 `run(server)`
+- L67 class `HeightLook` — As HeightCheck looks at a column, without Geoforge.
+- L70 `ground(s)`
+- L73 `near(c, x, z)`
+- L81 `far(t, k)`
+- L88 `runs(t, k)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/farfield/mod/NoiseField.java`
+Is there ground at a block, by the game's own density functions with their own memories (not C2ME's).
+<!-- auto -->
+- L27 class `NoiseField` — Is there ground at a block?
+- L29 class `At` — Where the functions are asked.
+- L31 `blockX()`
+- L32 `blockY()`
+- L33 `blockZ()`
+- L37 class `Flat` — Remembers the last answers by block column (or by 4 x 4 blocks), for functions that do not ask for the height.
+- L44 `Flat(in, coarse)`
+- L46 `compute(c)`
+- L59 class `Last`
+- L62 `Last(in)`
+- L63 `compute(c)`
+- L70 class `Least` — The lesser of two.
+- L72 `Least(in, other)`
+- L73 `compute(c)`
+- L74 `minValue()`
+- L75 `maxValue()`
+- L79 class `Corners` — Known at the corners of the cells, straight in between.
+- L82 `Corners(in)`
+- L84 `corner(i, k, j)`
+- L94 `column(i, k, j, fy)`
+- L99 `compute(c)`
+- L114 class `Wrapped`
+- L116 `Wrapped(in)`
+- L117 `minValue()`
+- L118 `maxValue()`
+- L119 `codec()`
+- L131 `NoiseField(settings, random, seed, biomes, minY,...)`
+- L151 class `Seeds` — Gives the settings' functions this world's noises, as RandomState does, and puts the memories in.
+- L155 `Seeds(legacy, random, seed)`
+- L157 `apply(f)`
+- L159 `wired(f)`
+- L165 `visitNoise(h)`
+- L177 `remember(f)`
+- L189 `square(x, z, n, step)` — From now on columns of this square are asked for: n a side, step blocks wide, each looked at in its middle ...
+- L201 `solid(x, y, z)`
+- L204 `depth(x, y, z)` — The game's own measure of how deep under the land a block is: 0 at about the ground, 1 is 128 blocks.
+- L206 `biome(x, y, z)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/farfield/mod/NoiseLand.java`
+Land of every world that is not Geoforge's: ground, water, surface blocks, snow, trees; undersides where there is no depth.
+<!-- auto -->
+- L39 class `NoiseLand` — Any world the game makes from noise (its own Overworld, Nether and End, and those of data packs and mods): ...
+- L58 `NoiseLand(level)`
+- L70 `of(level)`
+- L74 `radius()`
+- L75 `latitude(z)`
+- L76 `floor()`
+- L77 `about()`
+- L81 `maker()`
+- L83 `trees(b)`
+- L92 class `Columns`
+- L140 `beside(dx, dz)`
+- L146 `complete()`
+- L147 `structures(level, x, z, stop)`
+- L148 `makeCaves(level, x, z)`
+- L149 `make(level, x, z, wait)`
+- L150 `makeRough(level, x, z)`
+- L152 `make(level, x, z, step)`
+- L173 — the ground's shape
+- L174 `spans(x0, z0, n)` — ---- the ground's shape
+- L205 `span(at, bottom, top)`
+- L212 — its blocks
+- L213 `run(bottom, top, block)` — ---- its blocks
+- L223 `blocks(c, x, z)`
+- L264 `lowest(c)`
+- L273 `block(x, y, z, fromTop, fromBottom, water)`
+- L279 `biome(x, y, z)`
+- L286 `tint(x, y, z)`
+- L292 `asked(x, z)` — Of a generator that is not known: what it says itself.
+<!-- /auto -->
+
 ### `mod/src/main/java/com/farfield/mod/RealCheck.java`
 Debug (`-Preal`): real chunks through the store, a tower over a restart, chunks from their files.
 <!-- auto -->
@@ -307,33 +435,34 @@ Debug (`-Preal`): real chunks through the store, a tower over a restart, chunks 
 ### `mod/src/main/java/com/farfield/mod/RealLand.java`
 Notes loaded and changed chunks, reads them once a second on its own thread, then the chunks saved before.
 <!-- auto -->
-- L35 class `RealLand` — Remembers the real chunks of the Overworld for the far land.
-- L54 `RealLand(level, gen, changed)`
+- L33 class `RealLand` — Remembers the real chunks of one world (dimension) for the far land.
+- L52 `RealLand(level, land, changed)`
 - L77 `bytes()`
 - L78 `level()`
 - L80 `get(p)`
 - L82 — on the server's thread
-- L83 `loaded(c)` — ---- on the server's thread
-- L86 `loadedBefore()` — The chunks around the spawn are there before any mod is told that the server has started.
-- L94 `blockChanged(in, pos)`
-- L103 — on its own
-- L104 `work()` — ---- on its own
-- L113 `round()`
-- L122 — chunks saved before: what was built before Farfield came
-- L132 `findSaved()`
-- L144 `regions(level)`
-- L145 `name(r)`
-- L148 `saved(until)` — Reads on, the region nearest to where chunks were last loaded first.
-- L188 `take(Map<Long, now)`
-- L203 `put(read)`
-- L212 `tile(of)`
-- L219 `tile(parts, tx, tz)`
-- L229 `failed(e)`
-- L232 `close()` — The last changes go in, too.
-- L245 class `Names` — Lasting numbers of blocks: the line of their name in a file that only grows.
-- L250 `Names(file)`
-- L261 `lasting(id)`
-- L271 `now(n)`
+- L83 `chunkLoaded(in, c)` — ---- on the server's thread
+- L84 `loaded(c)`
+- L87 `loadedBefore()` — The chunks around the spawn are there before any mod is told that the server has started.
+- L95 `blockChanged(in, pos)`
+- L104 — on its own
+- L105 `work()` — ---- on its own
+- L114 `round()`
+- L123 — chunks saved before: what was built before Farfield came
+- L133 `findSaved()`
+- L145 `regions(level)`
+- L146 `name(r)`
+- L149 `saved(until)` — Reads on, the region nearest to where chunks were last loaded first.
+- L189 `take(Map<Long, now)`
+- L204 `put(read)`
+- L213 `tile(of)`
+- L220 `tile(parts, tx, tz)`
+- L230 `failed(e)`
+- L233 `close()` — The last changes go in, too.
+- L246 class `Names` — Lasting numbers of blocks: the line of their name in a file that only grows.
+- L251 `Names(file)`
+- L262 `lasting(id)`
+- L272 `now(n)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/SavedChunks.java`
@@ -361,7 +490,22 @@ One far tile from Geoforge's LodColumns, full or rough.
 - L65 `make(level, x, z, wait)` — @param wait for structures nobody has built yet; else the tile comes without any of them (#complete)
 - L74 `makeRough(level, x, z)` — The same tile from a quarter of the samples or fewer, for a first look at a whole view.
 - L85 `makeCaves(level, x, z)` — The deep caves under the tile (level: that of the land above, narrow columns only).
-- L93 `empty(level, x, z)`
+- L93 `structures(level, x, z, stop)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/farfield/mod/Trees.java`
+Trees of a biome read from its features, scattered by a hash.
+<!-- auto -->
+- L25 class `Trees` — Trees for land nobody has generated: as many as the biome would get and of the same kinds, but not at the s...
+- L27 record `Kind` — Heights above the ground: the trunk up to leaves, the crown from there to top, radius blocks wide on each s...
+- L34 `Trees()`
+- L36 `of(steps)`
+- L56 `count(f, r)` — How often the game tries it in a chunk, on average.
+- L66 `add(placed, share, r, deep)`
+- L87 class `Column` — What stands over a column.
+- L90 `at(seed, x, z, out)` — false: open sky.
+- L108 `kind(p)`
+- L113 `mix(h)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/farfield/mod/mixin/`

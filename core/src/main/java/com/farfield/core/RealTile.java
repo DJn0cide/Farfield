@@ -46,8 +46,10 @@ public final class RealTile {
     }
 
     static void column(FarTile.Builder b, int c, FarTile t, int from) {
-        int[] tint = t.tints[t.tint[from] & 0xFFFF];
-        b.tints(c, tint[0], tint[1], tint[2]);
+        if (t.tints.length > 0) {            // an empty tile has none
+            int[] tint = t.tints[t.tint[from] & 0xFFFF];
+            b.tints(c, tint[0], tint[1], tint[2]);
+        }
         for (int i = t.start[from]; i < t.start[from + 1]; i++) b.run(c, t.bottom[i], t.top[i], t.palette[t.block[i] & 0xFFFF]);
     }
 

@@ -34,12 +34,22 @@ final class ChunkReader {
     private static final int OPEN = 4;
     /** Real blocks kept under every top; below them stone, down to where a neighbour's ground lets one look. */
     private static final int SKIN = 4;
+    /** Dark air under something is filled, but not when it goes down farther than this: a ship in the sky. */
+    private static final int SHADE = 24;
     private static final int STONE = Block.getId(Blocks.STONE.defaultBlockState()), WATER = Block.getId(Blocks.WATER.defaultBlockState()),
             SNOW = Block.getId(Blocks.SNOW_BLOCK.defaultBlockState());
 
     /** What a block becomes: 0 nothing, else its number; SNOWY: colours what it lies on; BUILT: not of the land. */
     private static final int KNOWN = 1 << 31, SNOWY = 1 << 30, BUILT = 1 << 29, NUMBER = BUILT - 1;
     private int[] kinds = new int[1 << 15];
+
+    /** A world without daylight (Nether, End): everything that borders on air may be seen. What lies deeper than {@link #SKIN} blocks is this block; 0: a world with daylight. */
+    private final int filling;
+
+    ChunkReader(net.minecraft.server.level.ServerLevel level) {
+        BlockState rock = level.getChunkSource().getGenerator() instanceof net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator g ? g.generatorSettings().value().defaultBlock() : Blocks.STONE.defaultBlockState();
+        filling = level.dimensionType().hasSkyLight() ? 0 : Block.getId(rock);
+    }
 
     /** The chunk's columns: runs from bottom to top, three numbers each (from, to, block). */
     static final class Columns {
@@ -111,7 +121,9 @@ final class ChunkReader {
             found = 0;
             int skin = 0, last = 0;                                          // real blocks since the last open air; the block before
             boolean snowy = false, first = true;
-            for (int y = top; y >= minY; y--) {
+            int shade = 0;                                                   // dark blocks filled in a row; more than SHADE: left open
+            if (filling != 0) out.built[c] = dark(in, x, z, top);
+            else for (int y = top; y >= minY; y--) {
                 int s = y - minY >> 4;
                 boolean deep = skin >= SKIN && y < bare;
                 if (deep && y < end) break;                                  // nothing open below: stone to the bottom
@@ -119,18 +131,20 @@ final class ChunkReader {
                 if ((kind & SNOWY) != 0) { snowy = true; continue; }
                 if (id == 0) {
                     int l = light[s] == null ? even[s] : light[s].get(x, y & 15, z);
-                    if (l >= OPEN) { skin = 0; last = 0; continue; }
+                    if (l >= OPEN) { skin = 0; last = 0; shade = 0; continue; }
                     if (last == 0 || last == WATER) continue;                // a dark place under open air: the crown of a thick tree
+                    if (++shade > SHADE) { if (shade == SHADE + 1) cut(y + shade); skin = 0; last = 0; continue; }
                     id = last;
                 } else {
                     if (first) { out.built[c] = (kind & BUILT) != 0; first = id == WATER; }
                     if (id != WATER) skin++;
+                    shade = 0;
                 }
                 if (snowy) { if (id != WATER) { add(y, y + 1, SNOW); last = id; snowy = false; continue; } snowy = false; }
                 last = id;
                 add(y, y + 1, deep && id != WATER ? STONE : id);
             }
-            if (found > 0) {
+            if (found > 0 && filling == 0) {
                 int low = down[found * 3 - 3];
                 if (low > minY && last != 0 && last != WATER) add(minY, low, STONE);
             }
@@ -144,9 +158,37 @@ final class ChunkReader {
         return out;
     }
 
+    private int[] col = new int[0], near = new int[0];
+
+    /** The column without a thought of light, into {@link #down}. Was its highest block built? */
+    private boolean dark(Source in, int x, int z, int top) {
+        int n = top - in.minY + 1, air = 0;
+        if (n <= 0) return false;
+        if (col.length < n) { col = new int[n]; near = new int[n]; }
+        for (int i = 0; i < n; i++) {
+            var b = in.blocks[i >> 4];
+            col[i] = b == null ? 0 : kind(b.get(x, i & 15, z)) & ~(KNOWN | SNOWY);
+            near[i] = air = col[i] == 0 ? 0 : air + 1;                     // blocks down to the air below
+        }
+        air = 0;
+        for (int i = n - 1; i >= 0; i--) {
+            if (col[i] == 0) { air = 0; continue; }
+            air++;
+            int id = col[i] & NUMBER;
+            add(in.minY + i, in.minY + i + 1, Math.min(air, near[i]) > SKIN && (i >= SKIN || air > SKIN) ? filling : id);
+        }
+        return found > 0 && (col[n - 1] & BUILT) != 0;
+    }
+
     /** Ground of the column {@code by} back; at the chunk's edge as if the slope went on. */
     private int beside(int c, int fromEdge, int by) {
         return fromEdge > 0 ? ground[c - by] : 2 * ground[c] - ground[c + by];
+    }
+
+    /** Takes away what lies below y. */
+    private void cut(int y) {
+        while (found > 0 && down[found * 3 - 2] <= y) found--;
+        if (found > 0) down[found * 3 - 3] = Math.max(down[found * 3 - 3], y);
     }
 
     private void add(int from, int to, int id) {

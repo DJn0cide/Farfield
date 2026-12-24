@@ -9,6 +9,7 @@ def geoforgeJar = new File(geoforge, 'build/libs/geoforge-0.1.0.jar')
 if (!geoforgeJar.exists()) throw new GradleException("Build Geoforge first: $geoforgeJar is missing")
 
 loom {
+    accessWidenerPath = file('src/main/resources/farfield.accesswidener')
     mods { farfield { sourceSet sourceSets.main } }
     runs {
         // Geoforge's own dev server folder: its world and settings are what we test against. Never both at once

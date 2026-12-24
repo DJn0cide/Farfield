@@ -19,6 +19,7 @@ loom {
             // -Pcapture="name:x,z;name:x,z": writes those views into captures/ and stops ("name:mountain" looks for one)
             if (project.hasProperty('capture')) vmArgs "-Dfarfield.capture=${project.property('capture')}", "-Dfarfield.captureDir=${rootProject.file(project.hasProperty('rough') ? 'captures/rough' : project.hasProperty('fast') ? 'captures/fast' : 'captures')}"
             if (project.hasProperty('heights')) vmArg "-Dfarfield.check=${project.property('heights')}"   // not 'check': that is a task of every project
+            if (project.hasProperty('caves')) vmArg "-Dfarfield.caves=${project.property('caves')}"
             if (project.hasProperty('real')) vmArg "-Dfarfield.real=${project.property('real')}"
             if (project.hasProperty('rough')) vmArg '-Dfarfield.captureRough=true'
             if (project.hasProperty('jfr')) vmArg "-XX:StartFlightRecording=filename=${project.property('jfr')},settings=profile"

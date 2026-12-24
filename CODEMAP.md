@@ -20,10 +20,11 @@ What a renderer sees of Farfield: planet radius, floor, request for tiles and th
 - L24 `floor()` — World height of the lowest block.
 - L27 interface `Ready` — Takes what is finished, on a worker thread.
 - L40 `request(quick, full, built, ready)` — Makes tiles: first a rough version of every place in quick (a few milliseconds each), then the land of thos...
-- L42 `current()`
-- L45 `set(world)` — Farfield's side.
-- L47 class `Current`
-- L49 `Current()`
+- L43 `threads(count)` — How many threads make tiles, from now on; 0: as many as suit the processor.
+- L45 `current()`
+- L48 `set(world)` — Farfield's side.
+- L50 class `Current`
+- L52 `Current()`
 <!-- /auto -->
 
 ## `core/src/main/java/com/farfield/core/`
@@ -33,20 +34,21 @@ One tile: 64 x 64 columns of runs, palettes, builder.
 <!-- auto -->
 - L10 class `FarTile` — 64 x 64 columns of the land, each a list of runs (bottom, top, block) from below to above; air is left out.
 - L25 `FarTile(level, x, z, start, bottom, top, bloc...)`
-- L30 `step()`
-- L31 `blockX()`
-- L32 `blockZ()`
-- L33 `runs()`
-- L36 class `Builder` — Collects columns in order.
-- L43 `begin()`
-- L52 `run(c, from, to, state)` — Adds to a column; columns in rising order, runs from below to above.
-- L66 `tints(c, grass, foliage, water)`
-- L68 `build(level, x, z)`
-- L79 class `Index` — Small list of distinct values; the one asked for last is found at once.
-- L84 `Index(width)`
-- L85 `clear()`
-- L87 `of(a, b, c)`
-- L96 `is(i, a, b, c)`
+- L33 `plain(level)` — The level of the land it lies at.
+- L35 `step()`
+- L36 `blockX()`
+- L37 `blockZ()`
+- L38 `runs()`
+- L41 class `Builder` — Collects columns in order.
+- L48 `begin()`
+- L57 `run(c, from, to, state)` — Adds to a column; columns in rising order, runs from below to above.
+- L71 `tints(c, grass, foliage, water)`
+- L73 `build(level, x, z)`
+- L84 class `Index` — Small list of distinct values; the one asked for last is found at once.
+- L89 `Index(width)`
+- L90 `clear()`
+- L92 `of(a, b, c)`
+- L101 `is(i, a, b, c)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/farfield/core/FarView.java`
@@ -196,6 +198,19 @@ Debug: writes whole views to captures/.
 - L65 `write(gen, name, px, pz)`
 <!-- /auto -->
 
+### `mod/src/main/java/com/farfield/mod/CaveCheck.java`
+Debug tool (-Pcaves): distant caves against real chunks, time a tile, what covers the rock.
+<!-- auto -->
+- L16 class `CaveCheck` — Debug tool (-Dfarfield.caves="x,z;x,z"): the caves far land shows against real chunks, their time, and what...
+- L17 `CaveCheck()`
+- L22 class `Cover` — Share of floors and roofs with each block, what gives light under a roof.
+- L27 `run(server)`
+- L95 `fill(caves, gen, x0, z0, step, open)`
+- L103 `cover(level, Map<String, all, chunk, p, x, ...)`
+- L119 `name(s)`
+- L121 `shares(Map<String, m, of)`
+<!-- /auto -->
+
 ### `mod/src/main/java/com/farfield/mod/ChunkReader.java`
 A real chunk as columns of far land: only what shows from outside.
 <!-- auto -->
@@ -216,25 +231,27 @@ A real chunk as columns of far land: only what shows from outside.
 The list of wanted tiles and the low-priority threads that make them; no locks.
 <!-- auto -->
 - L21 class `FarService` — Far terrain of a Geoforge world run by this game: a list of wanted tiles and a few threads of the lowest pr...
-- L26 record `Job` — One request; next counts through quick, then full; nextBuilt through built.
-- L27 `Job(quick, full, built, ready)`
-- L53 `FarService(gen)`
-- L63 `planetRadius()`
-- L68 `floor()`
-- L70 `request(quick, full, built, ready)`
-- L76 `real(land)`
-- L77 `remade()`
-- L80 `changed(places)` — Real land has changed there.
-- L85 `work()`
-- L107 `laid(guess, p, b)` — With the real chunks in it.
-- L112 `real(p)`
-- L114 `renew(maker, b, p)`
-- L131 `guess(maker, p)` — With its structures.
-- L140 `finished(j, p)` — Nothing more comes for this place in this request.
-- L145 `land(maker, b, j, i)`
-- L177 `build(maker, b, j, i)`
-- L194 `failed(what, p, e)`
-- L197 `close()` — Waits for the threads: the world's generator goes right after.
+- L28 record `Job` — One request; next counts through quick, then full; nextBuilt through built.
+- L29 `Job(quick, full, built, ready)`
+- L57 `FarService(gen)`
+- L68 `planetRadius()`
+- L73 `floor()`
+- L75 `request(quick, full, built, ready)`
+- L81 `threads(count)`
+- L86 `real(land)`
+- L87 `remade()`
+- L90 `changed(places)` — Real land has changed there.
+- L95 `work(me)`
+- L119 `laid(guess, p, b)` — With the real chunks in it.
+- L124 `real(p)`
+- L126 `renew(maker, b, p)`
+- L142 `caves(maker, p)`
+- L151 `guess(maker, p)` — With its structures.
+- L160 `finished(j, p)` — Nothing more comes for this place in this request.
+- L165 `land(maker, b, j, i)`
+- L198 `build(maker, b, j, i)`
+- L215 `failed(what, p, e)`
+- L218 `close()` — Waits for the threads: the world's generator goes right after.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Farfield.java`
@@ -330,18 +347,19 @@ Reads the finished chunks of a region file past the game.
 ### `mod/src/main/java/com/farfield/mod/TileMaker.java`
 One far tile from Geoforge's LodColumns, full or rough.
 <!-- auto -->
-- L10 class `TileMaker` — Makes tiles from Geoforge's own answer to "what is at this column", without any chunk.
-- L22 `segment(c, from, to, s)`
-- L30 `tints(c, grass, foliage, water)`
-- L32 `turn(c)`
-- L33 `writeRow()`
-- L45 `segment(c, from, to, s)`
-- L52 `tints(c, grass, foliage, water)`
-- L57 `TileMaker(gen, structures)`
-- L60 `complete()` — After make: are the structures in it, too?
-- L63 `make(level, x, z, wait)` — @param wait for structures nobody has built yet; else the tile comes without any of them (#complete)
-- L72 `makeRough(level, x, z)` — The same tile from a quarter of the samples or fewer, for a first look at a whole view.
-- L82 `empty(level, x, z)`
+- L11 class `TileMaker` — Makes tiles from Geoforge's own answer to "what is at this column", without any chunk.
+- L24 `segment(c, from, to, s)`
+- L32 `tints(c, grass, foliage, water)`
+- L34 `turn(c)`
+- L35 `writeRow()`
+- L47 `segment(c, from, to, s)`
+- L54 `tints(c, grass, foliage, water)`
+- L59 `TileMaker(gen, structures)`
+- L62 `complete()` — After make: are the structures in it, too?
+- L65 `make(level, x, z, wait)` — @param wait for structures nobody has built yet; else the tile comes without any of them (#complete)
+- L74 `makeRough(level, x, z)` — The same tile from a quarter of the samples or fewer, for a first look at a whole view.
+- L85 `makeCaves(level, x, z)` — The deep caves under the tile (level: that of the land above, narrow columns only).
+- L93 `empty(level, x, z)`
 <!-- /auto -->
 
 ## `mod/src/main/java/com/farfield/mod/mixin/`

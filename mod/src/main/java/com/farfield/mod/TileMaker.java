@@ -1,6 +1,7 @@
 package com.farfield.mod;
 
 import com.farfield.core.FarTile;
+import com.geoforge.mod.compat.dh.LodCaverns;
 import com.geoforge.mod.compat.dh.LodColumns;
 import com.geoforge.mod.world.GeoChunkGenerator;
 import net.minecraft.world.level.block.Block;
@@ -10,6 +11,7 @@ import net.minecraft.world.level.block.state.BlockState;
 final class TileMaker {
     private final GeoChunkGenerator gen;
     private final LodColumns source = new LodColumns();
+    private final LodCaverns caves = new LodCaverns();
     private final FarTile.Builder b = new FarTile.Builder();
     /** Rough land: the narrowest column looked at. From 8 blocks on Geoforge leaves its erosion patches out, a good part of the time. */
     private static final int ROUGH = 8;
@@ -77,6 +79,15 @@ final class TileMaker {
         source.fill(gen, x * size, z * size, step, across, rough);
         writeRow();
         return b.build(level, x, z);
+    }
+
+    /** The deep caves under the tile (level: that of the land above, narrow columns only). */
+    FarTile makeCaves(int level, int x, int z) {
+        int size = FarTile.N << level;
+        b.begin();
+        b.tints(0, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF);
+        caves.fill(gen, x * size, z * size, 1 << level, FarTile.N, sink);
+        return b.build(FarTile.CAVES + level, x, z);
     }
 
     static FarTile empty(int level, int x, int z) { return new FarTile.Builder().begin().build(level, x, z); }

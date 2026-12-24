@@ -44,6 +44,7 @@ public final class Farfield implements ModInitializer {
         });
         if (System.getProperty("farfield.check") != null) ServerLifecycleEvents.SERVER_STARTED.register(LATE, HeightCheck::run);
         if (System.getProperty("farfield.real") != null) ServerLifecycleEvents.SERVER_STARTED.register(LATE, RealCheck::run);
+        if (System.getProperty("farfield.caves") != null) ServerLifecycleEvents.SERVER_STARTED.register(LATE, CaveCheck::run);
         if (System.getProperty("farfield.capture") != null) ServerLifecycleEvents.SERVER_STARTED.register(LATE, Capture::run);
     }
 }

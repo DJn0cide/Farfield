@@ -45,7 +45,7 @@ final class RealCheck {
                 Farfield.LOG.info("REAL " + site + ": of 16384 columns " + missing + " missing, ground off in " + off + ", water in " + water + "; " + runs + " runs (guessed land " + guessed + ") " + where);
 
                 server.saveEverything(true, true, true);
-                var reader = new ChunkReader();
+                var reader = new ChunkReader(server.overworld());
                 int same = 0, other = 0, none = 0;
                 String how = "";
                 long t0 = System.nanoTime();
@@ -53,7 +53,7 @@ final class RealCheck {
                     for (LevelChunk c : chunks) {
                         var s = files.read(c.getPos());
                         if (s == null) { none++; continue; }
-                        ChunkReader.Columns a = reader.read(s), b = new ChunkReader().read(c);
+                        ChunkReader.Columns a = reader.read(s), b = new ChunkReader(server.overworld()).read(c);
                         for (int k = 0; k < 256; k++) {
                             boolean eq = java.util.Arrays.equals(a.runs, a.start[k] * 3, a.start[k + 1] * 3, b.runs, b.start[k] * 3, b.start[k + 1] * 3) && a.built[k] == b.built[k]
                                     && java.util.Arrays.equals(a.tints, k * 3, k * 3 + 3, b.tints, k * 3, k * 3 + 3);
@@ -106,7 +106,7 @@ final class RealCheck {
         @Override public void close() throws java.io.IOException { for (var f : open.values()) f.close(); }
     }
 
-    private static RealLand open(MinecraftServer server, GeoChunkGenerator gen) throws Exception { return new RealLand(server.overworld(), gen, places -> {}); }
+    private static RealLand open(MinecraftServer server, GeoChunkGenerator gen) throws Exception { return new RealLand(server.overworld(), new GeoLand(gen), places -> {}); }
 
     /** Two rounds and a bit: marked, ripe, read. */
     private static void settle(RealLand land) throws InterruptedException { Thread.sleep(3500); }

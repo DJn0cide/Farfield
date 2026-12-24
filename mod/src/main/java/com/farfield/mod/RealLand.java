@@ -4,8 +4,6 @@ import com.farfield.core.FarTile;
 import com.farfield.core.FarView;
 import com.farfield.core.RealStore;
 import com.farfield.core.RealTile;
-import com.geoforge.core.GeoSettings;
-import com.geoforge.mod.world.GeoChunkGenerator;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -29,19 +27,19 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
- * Remembers the real chunks of the Overworld for the far land. The server's thread only notes which chunk is new or changed; one thread of the lowest priority reads
+ * Remembers the real chunks of one world (dimension) for the far land. The server's thread only notes which chunk is new or changed; one thread of the lowest priority reads
  * them about once a second and keeps the {@link RealStore}. Kept in the world's folder "farfield" and thrown away when the land is generated in another way.
  */
 final class RealLand implements AutoCloseable {
     /** Raise it when the same chunk would be read as something else. */
-    private static final int READER = 1;
+    private static final int READER = 2;
     private static final int ROUND_MS = 1000;
-    private static volatile RealLand current;
+    private static final Map<ServerLevel, RealLand> ALL = new ConcurrentHashMap<>();
 
     private final ServerLevel level;
     private final RealStore store;
     private final Consumer<List<FarView.Place>> changed;
-    private final ChunkReader reader = new ChunkReader();
+    private final ChunkReader reader;
     private final RealTile.Builder builder = new RealTile.Builder();
     private final Thread thread = new Thread(this::work, "Farfield-real");
     private volatile ConcurrentHashMap<Long, LevelChunk> marked = new ConcurrentHashMap<>();
@@ -51,11 +49,13 @@ final class RealLand implements AutoCloseable {
     private int failures;
     long chunks, nanos, tiles;                // what the bench asks
 
-    RealLand(ServerLevel level, GeoChunkGenerator gen, Consumer<List<FarView.Place>> changed) throws IOException {
+    RealLand(ServerLevel level, Land land, Consumer<List<FarView.Place>> changed) throws IOException {
         this.level = level;
         this.changed = changed;
+        reader = new ChunkReader(level);
         Path dir = level.getServer().getWorldPath(LevelResource.ROOT).resolve("farfield");
-        String about = "reader " + READER + ", worldgen " + GeoSettings.WORLDGEN_VERSION + ", " + gen.model().settings;
+        if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) dir = dir.resolve(level.dimension().location().toString().replace(':', '/'));
+        String about = "reader " + READER + ", " + land.about();
         Path note = dir.resolve("about.txt");
         Files.createDirectories(dir);
         if (!Files.exists(note) || !Files.readString(note).equals(about)) {
@@ -70,7 +70,7 @@ final class RealLand implements AutoCloseable {
         findSaved();
         thread.setDaemon(true);
         thread.setPriority(Thread.MIN_PRIORITY);
-        current = this;
+        ALL.put(level, this);
         thread.start();
     }
 
@@ -80,6 +80,7 @@ final class RealLand implements AutoCloseable {
     RealTile get(FarView.Place p) { return store.get(p.level(), p.x(), p.z()); }
 
     // ---- on the server's thread
+    static void chunkLoaded(ServerLevel in, LevelChunk c) { RealLand r = ALL.get(in); if (r != null) r.loaded(c); }
     void loaded(LevelChunk c) { marked.put(c.getPos().toLong(), c); lately = c.getPos(); }
 
     /** The chunks around the spawn are there before any mod is told that the server has started. */
@@ -92,8 +93,8 @@ final class RealLand implements AutoCloseable {
     }
 
     static void blockChanged(ServerLevel in, BlockPos pos) {
-        RealLand r = current;
-        if (r == null || in != r.level) return;
+        RealLand r = ALL.get(in);
+        if (r == null) return;
         long key = ChunkPos.asLong(pos);
         if (r.marked.containsKey(key)) return;
         LevelChunk c = in.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
@@ -230,7 +231,7 @@ final class RealLand implements AutoCloseable {
 
     /** The last changes go in, too. Before the world's chunks are gone. */
     @Override public void close() {
-        current = null;
+        ALL.remove(level);
         closed = true;
         try { thread.join(20_000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         take(ripe);

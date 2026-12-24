@@ -6,10 +6,11 @@
 | `core/.../TileCodec.java` | tile to bytes and back: like with like, height differences, deflate. A damaged tile gives `IllegalArgumentException`, never anything else (tested) |
 | `core/.../api/FarWorld.java` | what a renderer sees: planet radius, floor, latitude (for the sun's and stars' paths), `request(quick, full, built, ready)`; a tile comes as ROUGH, LAND (no structures yet) or DONE, `done(place)` says that a LAND tile lacks nothing; NEWER replaces what was handed over, for places the renderer still `wants`; `threads(n)`: how many may work, 0 = as many as suit the processor. Halcyon keeps a copy: change both |
 | `mod/.../FarService.java` | the wanted tiles and up to 6 threads of the lowest priority (up to 8 if the renderer asks; those above `limit` sleep). Structures are a list of their own behind all land; one thread always stays free of them, and a new request stops them between two structures. No locks: a thread of that priority may be put aside while holding one |
+| `mod/.../Land.java`, `GeoLand.java`, `NoiseLand.java`, `NoiseField.java`, `Trees.java`, `NoiseCheck.java` | where land comes from, Geoforge or any world's own noise: `docs/any-world.md` |
 | `mod/.../TileMaker.java` | one tile from Geoforge's `LodColumns`; `makeRough` takes a sample every 8 blocks or more and copies it wide |
 | `mod/.../TileMaker.makeCaves`, `CaveCheck.java` | tiles of the big caverns, and their check (`-Pcaves="x,z;x,z"`): `docs/caves.md` |
 | `mod/.../HeightCheck.java` | debug (`-Pheights="x,z;x,z"`): tiles against the chunks the game generates there |
-| `mod/.../Farfield.java` | entry point: starts and stops the service with the world, after Geoforge's own start listeners (phase `farfield:late`), or structures would be missing |
+| `mod/.../Farfield.java` | entry point: a service and real chunks for every world of the game, after Geoforge's own start listeners (phase `farfield:late`), or structures would be missing |
 | `mod/.../Capture.java` | debug: whole views as files (`-Pcapture`, `-Pfast` without structures, `-Prough`, `-Pjfr=<file>`), with each block's map colour, tint and light |
 | `core/.../RealTile.java`, `RealStore.java`, `TileFile.java`, `mod/.../ChunkReader.java`, `RealLand.java`, `SavedChunks.java`, `Guesses.java` | real chunks and builds: `docs/real-chunks.md` |
 | `mod/.../RealCheck.java` | debug (`-Preal="x,z"`): columns against the chunks, a tower over a restart, size and time |

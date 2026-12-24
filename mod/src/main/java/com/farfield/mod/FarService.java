@@ -70,6 +70,11 @@ final class FarService implements FarWorld, AutoCloseable {
         return m.settings.mapWidth() / m.hScale() / (2 * Math.PI);
     }
 
+    @Override public double latitude(double z) {
+        var m = gen.model();
+        return m.l0.latitude(m.toMapZ(z));
+    }
+
     @Override public int floor() { return GeoChunkGenerator.MIN_Y; }
 
     @Override public void request(List<FarView.Place> quick, List<FarView.Place> full, List<FarView.Place> built, Ready ready) {

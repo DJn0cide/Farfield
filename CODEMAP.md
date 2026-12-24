@@ -17,14 +17,15 @@ What a renderer sees of Farfield: planet radius, floor, request for tiles and th
 <!-- auto -->
 - L12 interface `FarWorld` — The far terrain of the Overworld being played, for whoever draws it.
 - L21 `planetRadius()` — The planet's radius in blocks: at a distance d the land lies d * d / (2 * radius) lower.
-- L24 `floor()` — World height of the lowest block.
-- L27 interface `Ready` — Takes what is finished, on a worker thread.
-- L40 `request(quick, full, built, ready)` — Makes tiles: first a rough version of every place in quick (a few milliseconds each), then the land of thos...
-- L43 `threads(count)` — How many threads make tiles, from now on; 0: as many as suit the processor.
-- L45 `current()`
-- L48 `set(world)` — Farfield's side.
-- L50 class `Current`
-- L52 `Current()`
+- L24 `latitude(z)` — Degrees north of the equator at a block's z.
+- L27 `floor()` — World height of the lowest block.
+- L30 interface `Ready` — Takes what is finished, on a worker thread.
+- L43 `request(quick, full, built, ready)` — Makes tiles: first a rough version of every place in quick (a few milliseconds each), then the land of thos...
+- L46 `threads(count)` — How many threads make tiles, from now on; 0: as many as suit the processor.
+- L48 `current()`
+- L51 `set(world)` — Farfield's side.
+- L53 class `Current`
+- L55 `Current()`
 <!-- /auto -->
 
 ## `core/src/main/java/com/farfield/core/`
@@ -235,23 +236,24 @@ The list of wanted tiles and the low-priority threads that make them; no locks.
 - L29 `Job(quick, full, built, ready)`
 - L57 `FarService(gen)`
 - L68 `planetRadius()`
-- L73 `floor()`
-- L75 `request(quick, full, built, ready)`
-- L81 `threads(count)`
-- L86 `real(land)`
-- L87 `remade()`
-- L90 `changed(places)` — Real land has changed there.
-- L95 `work(me)`
-- L119 `laid(guess, p, b)` — With the real chunks in it.
-- L124 `real(p)`
-- L126 `renew(maker, b, p)`
-- L142 `caves(maker, p)`
-- L151 `guess(maker, p)` — With its structures.
-- L160 `finished(j, p)` — Nothing more comes for this place in this request.
-- L165 `land(maker, b, j, i)`
-- L198 `build(maker, b, j, i)`
-- L215 `failed(what, p, e)`
-- L218 `close()` — Waits for the threads: the world's generator goes right after.
+- L73 `latitude(z)`
+- L78 `floor()`
+- L80 `request(quick, full, built, ready)`
+- L86 `threads(count)`
+- L91 `real(land)`
+- L92 `remade()`
+- L95 `changed(places)` — Real land has changed there.
+- L100 `work(me)`
+- L124 `laid(guess, p, b)` — With the real chunks in it.
+- L129 `real(p)`
+- L131 `renew(maker, b, p)`
+- L147 `caves(maker, p)`
+- L156 `guess(maker, p)` — With its structures.
+- L165 `finished(j, p)` — Nothing more comes for this place in this request.
+- L170 `land(maker, b, j, i)`
+- L203 `build(maker, b, j, i)`
+- L220 `failed(what, p, e)`
+- L223 `close()` — Waits for the threads: the world's generator goes right after.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Farfield.java`

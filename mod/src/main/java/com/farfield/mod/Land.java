@@ -12,6 +12,9 @@ interface Land {
     int floor();
     /** Does it know the big caves deep under the land? */
     default boolean caves() { return false; }
+    /** As in {@link com.farfield.api.FarWorld#seasons}. */
+    default boolean seasons(double x0, double z0, double step, int across, double y0, double yStep, int high, byte[] out) { return false; }
+    default int plant(int blockState) { return 0; }
     /** Real chunks are kept as long as this stays the same. */
     String about();
     /** One per thread. */

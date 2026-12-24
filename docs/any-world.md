@@ -6,7 +6,7 @@ far land of its own: Geoforge's planet, the game's Overworld, Nether and End, da
 ## How it works
 | Part | What it does |
 |---|---|
-| `Land` | what a world must answer: planet radius, latitude, floor, caves or not, and a `Maker` of tiles per thread. `GeoLand` (Geoforge, touched only if it is there), `NoiseLand` (all others) |
+| `Land` | what a world must answer: planet radius, latitude, floor, caves or not, seasons or not, and a `Maker` of tiles per thread. `GeoLand` (Geoforge, touched only if it is there), `NoiseLand` (all others) |
 | `NoiseField` | is there ground at a block? The settings' own density functions, given the world's noises as `RandomState` does it, worked out at the corners of the noise cells and straight in between: what a chunk gets before caves are carved |
 | `NoiseLand` | columns from above: solid stretches, water or lava below sea level, blocks from the world's own surface rules, snow and ice by the biome's warmth, trees |
 | `Trees` | reads from a biome's features how many trees of which kinds a chunk gets, and scatters as many. Not at the places the game will choose |

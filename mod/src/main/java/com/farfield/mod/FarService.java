@@ -73,6 +73,10 @@ final class FarService implements FarWorld, AutoCloseable {
     @Override public double latitude(double z) { return land.latitude(z); }
     @Override public int floor() { return land.floor(); }
     @Override public boolean caves() { return land.caves(); }
+    @Override public int plant(int blockState) { return land.plant(blockState); }
+    @Override public boolean seasons(double x0, double z0, double step, int across, double y0, double yStep, int high, byte[] out) {
+        return !closed && land.seasons(x0, z0, step, across, y0, yStep, high, out);
+    }
 
     @Override public void request(List<FarView.Place> quick, List<FarView.Place> full, List<FarView.Place> built, Ready ready) {
         FarService before = asked;

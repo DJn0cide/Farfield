@@ -3,6 +3,7 @@ package com.farfield.core;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.function.IntUnaryOperator;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
@@ -15,10 +16,24 @@ public final class TileCodec {
 
     public static byte[] encode(FarTile t) {
         var o = new ByteArrayOutputStream(FarTile.COLUMNS * 8);
+        write(o, t, IntUnaryOperator.identity());
+        return pack(o.toByteArray());
+    }
+
+    /** @param names the number under which a block is kept: the game's own change with its mods */
+    static byte[] encode(RealTile t, IntUnaryOperator names) {
+        var o = new ByteArrayOutputStream(FarTile.COLUMNS * 8);
+        write(o, t.tile, names);
+        for (long l : t.have) for (int i = 0; i < 64; i += 8) o.write((int) (l >>> i));
+        o.write(t.built, 0, t.built.length);
+        return pack(o.toByteArray());
+    }
+
+    private static void write(ByteArrayOutputStream o, FarTile t, IntUnaryOperator names) {
         o.write(VERSION);
         number(o, t.level); signed(o, t.x); signed(o, t.z);
         number(o, t.palette.length);
-        for (int p : t.palette) number(o, p);
+        for (int p : t.palette) number(o, names.applyAsInt(p));
         number(o, t.tints.length);
         for (int[] v : t.tints) for (int c : v) number(o, c);
         int most = 0;
@@ -30,7 +45,9 @@ public final class TileCodec {
             for (int c = 0; c < FarTile.COLUMNS; c++) { int i = t.start[c] + k; if (i < t.start[c + 1]) number(o, t.block[i] & 0xFFFF); }
         }
         for (short v : t.tint) number(o, v & 0xFFFF);
-        byte[] raw = o.toByteArray();
+    }
+
+    private static byte[] pack(byte[] raw) {
         Deflater d = new Deflater(Deflater.BEST_SPEED);
         try {
             d.setInput(raw);
@@ -44,29 +61,43 @@ public final class TileCodec {
 
     /** Throws IllegalArgumentException for anything that is not a tile of this version. */
     public static FarTile decode(byte[] bytes) {
+        try { return read(unpack(bytes), IntUnaryOperator.identity()); }
+        catch (java.nio.BufferUnderflowException e) { throw new IllegalArgumentException("tile ends early", e); }
+    }
+
+    static RealTile decodeReal(byte[] bytes, IntUnaryOperator blocks) {
         ByteBuffer in = unpack(bytes);
         try {
-            if (in.get() != VERSION) throw new IllegalArgumentException("not a tile of version " + VERSION);
-            int level = number(in), x = signed(in), z = signed(in);
-            int[] palette = new int[count(number(in), in)];
-            for (int i = 0; i < palette.length; i++) palette[i] = number(in);
-            int[][] tints = new int[count(number(in), in)][3];
-            for (int[] v : tints) for (int i = 0; i < 3; i++) v[i] = number(in);
-            int[] start = new int[FarTile.COLUMNS + 1];
-            int most = 0;
-            for (int c = 0; c < FarTile.COLUMNS; c++) { int n = count(number(in), in); start[c + 1] = start[c] + n; most = Math.max(most, n); }
-            int runs = count(start[FarTile.COLUMNS], in);
-            short[] bottom = new short[runs], top = new short[runs], block = new short[runs];
-            for (int k = 0; k < most; k++) {
-                int last = 0;
-                for (int c = 0; c < FarTile.COLUMNS; c++) { int i = start[c] + k; if (i < start[c + 1]) top[i] = (short) (last += signed(in)); }
-                for (int c = 0; c < FarTile.COLUMNS; c++) { int i = start[c] + k; if (i < start[c + 1]) bottom[i] = (short) (k == 0 ? signed(in) : top[i - 1] + number(in)); }
-                for (int c = 0; c < FarTile.COLUMNS; c++) { int i = start[c] + k; if (i < start[c + 1]) block[i] = below(number(in), palette.length); }
-            }
-            short[] tint = new short[FarTile.COLUMNS];
-            for (int c = 0; c < tint.length; c++) tint[c] = below(number(in), Math.max(1, tints.length));
-            return new FarTile(level, x, z, start, bottom, top, block, palette, tint, tints);
+            FarTile t = read(in, blocks);
+            long[] have = new long[FarTile.N];
+            for (int j = 0; j < have.length; j++) for (int i = 0; i < 64; i += 8) have[j] |= (in.get() & 255L) << i;
+            byte[] built = new byte[FarTile.COLUMNS];
+            in.get(built);
+            return new RealTile(t, have, built);
         } catch (java.nio.BufferUnderflowException e) { throw new IllegalArgumentException("tile ends early", e); }
+    }
+
+    private static FarTile read(ByteBuffer in, IntUnaryOperator blocks) {
+        if (in.get() != VERSION) throw new IllegalArgumentException("not a tile of version " + VERSION);
+        int level = number(in), x = signed(in), z = signed(in);
+        int[] palette = new int[count(number(in), in)];
+        for (int i = 0; i < palette.length; i++) palette[i] = blocks.applyAsInt(number(in));
+        int[][] tints = new int[count(number(in), in)][3];
+        for (int[] v : tints) for (int i = 0; i < 3; i++) v[i] = number(in);
+        int[] start = new int[FarTile.COLUMNS + 1];
+        int most = 0;
+        for (int c = 0; c < FarTile.COLUMNS; c++) { int n = count(number(in), in); start[c + 1] = start[c] + n; most = Math.max(most, n); }
+        int runs = count(start[FarTile.COLUMNS], in);
+        short[] bottom = new short[runs], top = new short[runs], block = new short[runs];
+        for (int k = 0; k < most; k++) {
+            int last = 0;
+            for (int c = 0; c < FarTile.COLUMNS; c++) { int i = start[c] + k; if (i < start[c + 1]) top[i] = (short) (last += signed(in)); }
+            for (int c = 0; c < FarTile.COLUMNS; c++) { int i = start[c] + k; if (i < start[c + 1]) bottom[i] = (short) (k == 0 ? signed(in) : top[i - 1] + number(in)); }
+            for (int c = 0; c < FarTile.COLUMNS; c++) { int i = start[c] + k; if (i < start[c + 1]) block[i] = below(number(in), palette.length); }
+        }
+        short[] tint = new short[FarTile.COLUMNS];
+        for (int c = 0; c < tint.length; c++) tint[c] = below(number(in), Math.max(1, tints.length));
+        return new FarTile(level, x, z, start, bottom, top, block, palette, tint, tints);
     }
 
     private static ByteBuffer unpack(byte[] bytes) {

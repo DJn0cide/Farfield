@@ -3,12 +3,14 @@ package com.farfield.mod;
 import com.farfield.api.FarWorld;
 import com.farfield.core.FarTile;
 import com.farfield.core.FarView;
+import com.farfield.core.RealTile;
 import com.geoforge.mod.structure.LodStructures;
 import com.geoforge.mod.world.GeoChunkGenerator;
 
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 
@@ -36,6 +38,12 @@ final class FarService implements FarWorld, AutoCloseable {
     /** Threads at structures: always one fewer than there are, so new land has a hand free. */
     private final AtomicInteger building = new AtomicInteger();
     private volatile boolean closed;
+    /** Real chunks, or null: guessed land only. */
+    private volatile RealLand real;
+    /** Places whose real land is another than what was handed over, in order; the set says which are in the queue. */
+    private final ConcurrentLinkedQueue<FarView.Place> changed = new ConcurrentLinkedQueue<>();
+    private final Set<FarView.Place> queued = ConcurrentHashMap.newKeySet();
+    private final AtomicInteger remade = new AtomicInteger();
 
     FarService(GeoChunkGenerator gen) {
         this.gen = gen;
@@ -59,30 +67,67 @@ final class FarService implements FarWorld, AutoCloseable {
         for (Thread t : threads) LockSupport.unpark(t);
     }
 
+    void real(RealLand land) { real = land; }
+    int remade() { return remade.get(); }
+
+    /** Real land has changed there. */
+    void changed(List<FarView.Place> places) {
+        for (var p : places) if (queued.add(p)) changed.add(p);
+        for (Thread t : threads) LockSupport.unpark(t);
+    }
+
     private void work() {
         TileMaker maker = new TileMaker(gen, true);
+        FarTile.Builder over = new FarTile.Builder();
         while (!closed) {
             Job j = job;
             int land = j.quick.size() + j.full.size(), i = j.next.get() < land ? j.next.getAndIncrement() : land;
-            if (i < land) { land(maker, j, i); continue; }
+            if (i < land) { land(maker, over, j, i); continue; }
+            FarView.Place c = changed.poll();
+            if (c != null) { renew(maker, over, c); continue; }
             boolean more = false;
             if (j.nextBuilt.get() < j.built.size()) {
                 more = building.incrementAndGet() <= Math.max(1, THREADS - 1);
-                try { if (more && (i = j.nextBuilt.getAndIncrement()) < j.built.size()) build(maker, j, i); } finally { building.decrementAndGet(); }
+                try { if (more && (i = j.nextBuilt.getAndIncrement()) < j.built.size()) build(maker, over, j, i); } finally { building.decrementAndGet(); }
             }
             if (!more && j == job && !closed) LockSupport.park(this);      // a request in between has left its permit: this returns at once
         }
     }
 
-    private void land(TileMaker maker, Job j, int i) {
+    /** With the real chunks in it. */
+    private FarTile laid(FarTile guess, FarView.Place p, FarTile.Builder b) {
+        RealTile r = real(p);
+        return r == null ? guess : r.over(guess, b);
+    }
+
+    private RealTile real(FarView.Place p) { RealLand l = real; return l == null ? null : l.get(p); }
+
+    private void renew(TileMaker maker, FarTile.Builder b, FarView.Place p) {
+        queued.remove(p);                              // first: a change from now on counts again
+        Ready ready = job.ready;
+        if (ready == null || !ready.wants(p)) return;
+        try {
+            RealTile r = real(p);
+            if (r == null) return;
+            ready.tile(r.whole() ? r.tile : r.over(maker.make(p.level(), p.x(), p.z(), true), b), NEWER);
+            remade.incrementAndGet();
+        } catch (Throwable e) { if (!closed) failed("renewed", p, e); }
+    }
+
+    private void land(TileMaker maker, FarTile.Builder b, Job j, int i) {
         boolean rough = i < j.quick.size();
         FarView.Place p = rough ? j.quick.get(i) : j.full.get(i - j.quick.size());
-        if (!rough && !started.add(p)) return;
+        if (!rough && (j.complete.contains(p) || !started.add(p))) return;       // real all over: came whole at the first look
         FarTile t;
         int stage = ROUGH;
         try {
-            t = rough ? maker.makeRough(p.level(), p.x(), p.z()) : maker.make(p.level(), p.x(), p.z(), false);
-            if (!rough) stage = maker.complete() ? DONE : LAND;
+            RealTile r = real(p);
+            if (r != null && r.whole()) { t = r.tile; stage = DONE; }
+            else {
+                t = rough ? maker.makeRough(p.level(), p.x(), p.z()) : maker.make(p.level(), p.x(), p.z(), false);
+                if (!rough) stage = maker.complete() ? DONE : LAND;
+                t = laid(t, p, b);
+            }
         } catch (Throwable e) {
             if (closed) return;
             failed("made", p, e);
@@ -94,7 +139,7 @@ final class FarService implements FarWorld, AutoCloseable {
         if (!rough) started.remove(p);                 // only now: see build
     }
 
-    private void build(TileMaker maker, Job j, int i) {
+    private void build(TileMaker maker, FarTile.Builder b, Job j, int i) {
         FarView.Place p = j.built.get(i);
         if (j.complete.contains(p)) return;
         try {
@@ -102,7 +147,7 @@ final class FarService implements FarWorld, AutoCloseable {
             var feet = LodStructures.gather(x, z, x + size, z + size, 1 << p.level(), () -> job != j || closed);
             if (feet == null || job != j) return;                     // asked for again if it is still wanted
             if (feet.isEmpty() && !started.contains(p)) j.ready.done(p);      // else another thread still has its land in hand: "nothing to add" would come before it
-            else j.ready.tile(maker.make(p.level(), p.x(), p.z(), true), DONE);
+            else j.ready.tile(laid(maker.make(p.level(), p.x(), p.z(), true), p, b), DONE);
         } catch (Throwable e) { if (!closed) failed("built", p, e); }
     }
 

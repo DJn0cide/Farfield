@@ -52,14 +52,14 @@ final class HeightCheck {
         return !s.isAir() && s.getFluidState().isEmpty() && s.blocksMotion() && !s.is(BlockTags.LEAVES) && !s.is(BlockTags.LOGS) && !s.is(Blocks.ICE);
     }
 
-    private static String runs(FarTile t, int k) {
+    static String runs(FarTile t, int k) {
         StringBuilder b = new StringBuilder();
         for (int i = t.start[k]; i < t.start[k + 1]; i++) b.append(' ').append(t.bottom[i]).append("..").append(t.top[i]).append(' ').append(Block.stateById(t.palette[t.block[i] & 0xFFFF]).getBlock());
         return b.toString();
     }
 
     /** Top of the ground, and of the water over it. */
-    private static int[] near(LevelChunk c, int x, int z) {
+    static int[] near(LevelChunk c, int x, int z) {
         int water = NONE;
         var p = new BlockPos.MutableBlockPos();
         for (int y = c.getMaxBuildHeight() - 1; y >= c.getMinBuildHeight(); y--) {
@@ -70,7 +70,7 @@ final class HeightCheck {
         return new int[]{c.getMinBuildHeight(), water};
     }
 
-    private static int[] far(FarTile t, int k) {
+    static int[] far(FarTile t, int k) {
         int water = NONE;
         for (int i = t.start[k + 1] - 1; i >= t.start[k]; i--) {
             BlockState s = Block.stateById(t.palette[t.block[i] & 0xFFFF]);

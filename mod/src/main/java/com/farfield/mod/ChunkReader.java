@@ -1,0 +1,187 @@
+package com.farfield.mod;
+
+import com.farfield.core.RealTile;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.SectionPos;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.DataLayer;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.PalettedContainerRO;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+
+import java.util.Arrays;
+
+/**
+ * A real chunk as columns of far land: what can be seen from outside. Rooms and caves the daylight does not reach are filled, and so is what lies deeper than
+ * any neighbour's ground. Reads while the game may be changing the chunk: a block is the old or the new one, and a change marks the chunk again.
+ */
+final class ChunkReader {
+    /** Air with less daylight than this is inside something. */
+    private static final int OPEN = 4;
+    /** Real blocks kept under every top; below them stone, down to where a neighbour's ground lets one look. */
+    private static final int SKIN = 4;
+    private static final int STONE = Block.getId(Blocks.STONE.defaultBlockState()), WATER = Block.getId(Blocks.WATER.defaultBlockState()),
+            SNOW = Block.getId(Blocks.SNOW_BLOCK.defaultBlockState());
+
+    /** What a block becomes: 0 nothing, else its number; SNOWY: colours what it lies on; BUILT: not of the land. */
+    private static final int KNOWN = 1 << 31, SNOWY = 1 << 30, BUILT = 1 << 29, NUMBER = BUILT - 1;
+    private int[] kinds = new int[1 << 15];
+
+    /** The chunk's columns: runs from bottom to top, three numbers each (from, to, block). */
+    static final class Columns {
+        final int[] start = new int[257], tints = new int[256 * 3];
+        final boolean[] built = new boolean[256];
+        int[] runs = new int[256 * 3 * 4];
+
+        void give(int c, int to, RealTile.Builder b) {
+            b.runs().tints(to, tints[c * 3], tints[c * 3 + 1], tints[c * 3 + 2]);
+            for (int i = start[c]; i < start[c + 1]; i++) b.runs().run(to, runs[i * 3], runs[i * 3 + 1], runs[i * 3 + 2]);
+            b.mark(to, built[c] ? 255 : 0);
+        }
+    }
+
+    private int[] ground;
+    private int[] down = new int[3 * 1024];                        // a column's runs from top to bottom
+    private int found;
+
+    /** What is needed of a chunk, from the game's memory or from its file. Arrays from the lowest section up. */
+    static final class Source {
+        final ChunkPos pos;
+        final int minY, sections;
+        final PalettedContainerRO<BlockState>[] blocks;          // null: only air
+        final PalettedContainerRO<Holder<Biome>>[] biomes;
+        final DataLayer[] light;
+        final int[] even;                                        // where a section has no light of its own: the same everywhere in it
+        final int[] surface = new int[256], ground = new int[256];         // highest block, highest one under trees and water
+
+        @SuppressWarnings("unchecked") Source(ChunkPos pos, int minY, int sections) {
+            this.pos = pos; this.minY = minY; this.sections = sections;
+            blocks = new PalettedContainerRO[sections]; biomes = new PalettedContainerRO[sections];
+            light = new DataLayer[sections]; even = new int[sections];
+        }
+    }
+
+    Columns read(LevelChunk chunk) {
+        Source in = new Source(chunk.getPos(), chunk.getMinBuildHeight(), chunk.getSectionsCount());
+        var sky = chunk.getLevel().getLightEngine().getLayerListener(LightLayer.SKY);
+        var at = new BlockPos.MutableBlockPos();
+        for (int s = 0; s < in.sections; s++) {
+            LevelChunkSection section = chunk.getSection(s);
+            if (!section.hasOnlyAir()) in.blocks[s] = section.getStates();
+            in.biomes[s] = section.getBiomes();
+            var p = SectionPos.of(in.pos, chunk.getSectionYFromSectionIndex(s));
+            in.light[s] = sky.getDataLayerData(p);
+            if (in.light[s] == null) in.even[s] = sky.getLightValue(at.set(p.minBlockX(), p.minBlockY(), p.minBlockZ()));
+        }
+        for (int c = 0; c < 256; c++) {
+            in.surface[c] = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, c & 15, c >> 4);
+            in.ground[c] = Math.min(chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, c & 15, c >> 4), chunk.getHeight(Heightmap.Types.OCEAN_FLOOR, c & 15, c >> 4));
+        }
+        return read(in);
+    }
+
+    Columns read(Source in) {
+        Columns out = new Columns();
+        int minY = in.minY, sections = in.sections;
+        ground = in.ground;
+        if (down.length < sections * 48) down = new int[sections * 48];
+        DataLayer[] light = in.light;
+        int[] even = in.even;
+        int lowest = 0;                                                      // the lowest section any daylight reaches
+        while (lowest < sections && (light[lowest] == null ? even[lowest] < OPEN : light[lowest].isEmpty())) lowest++;
+        int total = 0;
+        for (int c = 0; c < 256; c++) {
+            int x = c & 15, z = c >> 4, top = Math.min(in.surface[c], minY + sections * 16 - 1);
+            int bare = Math.min(Math.min(beside(c, x, 1), beside(c, 15 - x, -1)), Math.min(beside(c, z, 16), beside(c, 15 - z, -16)));
+            int end = minY + lowest * 16;
+            found = 0;
+            int skin = 0, last = 0;                                          // real blocks since the last open air; the block before
+            boolean snowy = false, first = true;
+            for (int y = top; y >= minY; y--) {
+                int s = y - minY >> 4;
+                boolean deep = skin >= SKIN && y < bare;
+                if (deep && y < end) break;                                  // nothing open below: stone to the bottom
+                int kind = in.blocks[s] == null ? KNOWN : kind(in.blocks[s].get(x, y & 15, z)), id = kind & NUMBER;
+                if ((kind & SNOWY) != 0) { snowy = true; continue; }
+                if (id == 0) {
+                    int l = light[s] == null ? even[s] : light[s].get(x, y & 15, z);
+                    if (l >= OPEN) { skin = 0; last = 0; continue; }
+                    if (last == 0 || last == WATER) continue;                // a dark place under open air: the crown of a thick tree
+                    id = last;
+                } else {
+                    if (first) { out.built[c] = (kind & BUILT) != 0; first = id == WATER; }
+                    if (id != WATER) skin++;
+                }
+                if (snowy) { if (id != WATER) { add(y, y + 1, SNOW); last = id; snowy = false; continue; } snowy = false; }
+                last = id;
+                add(y, y + 1, deep && id != WATER ? STONE : id);
+            }
+            if (found > 0) {
+                int low = down[found * 3 - 3];
+                if (low > minY && last != 0 && last != WATER) add(minY, low, STONE);
+            }
+            if ((total + found) * 3 > out.runs.length) out.runs = Arrays.copyOf(out.runs, Math.max(out.runs.length * 2, (total + found) * 3));
+            for (int i = found - 1; i >= 0; i--) System.arraycopy(down, i * 3, out.runs, total++ * 3, 3);
+            out.start[c + 1] = total;
+            int gx = in.pos.getMinBlockX() + x, gz = in.pos.getMinBlockZ() + z, h = Math.max(top, minY) - minY;
+            Biome biome = in.biomes[h >> 4].get(x >> 2, (h & 15) >> 2, z >> 2).value();
+            out.tints[c * 3] = biome.getGrassColor(gx, gz); out.tints[c * 3 + 1] = biome.getFoliageColor(); out.tints[c * 3 + 2] = biome.getWaterColor();
+        }
+        return out;
+    }
+
+    /** Ground of the column {@code by} back; at the chunk's edge as if the slope went on. */
+    private int beside(int c, int fromEdge, int by) {
+        return fromEdge > 0 ? ground[c - by] : 2 * ground[c] - ground[c + by];
+    }
+
+    private void add(int from, int to, int id) {
+        if (found > 0 && down[found * 3 - 3] == to && down[found * 3 - 1] == id) { down[found * 3 - 3] = from; return; }
+        down[found * 3] = from; down[found * 3 + 1] = to; down[found * 3 + 2] = id;
+        found++;
+    }
+
+    private int kind(BlockState s) {
+        int id = Block.getId(s);
+        if (id >= kinds.length) kinds = Arrays.copyOf(kinds, Math.max(id + 1, kinds.length * 2));
+        int k = kinds[id];
+        return k != 0 ? k : (kinds[id] = KNOWN | look(s));
+    }
+
+    private static int look(BlockState s) {
+        if (s.isAir()) return 0;
+        if (s.getBlock() instanceof SnowLayerBlock) return SNOWY;
+        FluidState f = s.getFluidState();
+        if (s.getBlock() instanceof LiquidBlock) return f.getType().isSame(Fluids.WATER) ? WATER : Block.getId(s.getBlock().defaultBlockState());
+        boolean body = true;
+        try {
+            var shape = s.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+            body = !shape.isEmpty() && shape.max(net.minecraft.core.Direction.Axis.Y) > 0.2;
+        } catch (RuntimeException e) { /* a block that wants a real world: take it as whole */ }
+        if (!body && f.getType().isSame(Fluids.WATER)) return WATER;
+        if (!body && s.getLightEmission() < 10 || s.getRenderShape() == RenderShape.INVISIBLE) return 0;
+        BlockState plain = s.getBlock().defaultBlockState();
+        return Block.getId(plain.getLightEmission() == s.getLightEmission() ? plain : s) | (ofTheLand(s) ? 0 : BUILT);
+    }
+
+    private static boolean ofTheLand(BlockState s) {
+        return s.is(BlockTags.DIRT) || s.is(BlockTags.BASE_STONE_OVERWORLD) || s.is(BlockTags.SAND) || s.is(BlockTags.TERRACOTTA) || s.is(BlockTags.LOGS) || s.is(BlockTags.LEAVES)
+                || s.is(BlockTags.ICE) || s.is(BlockTags.SNOW) || s.is(BlockTags.WART_BLOCKS) || s.is(BlockTags.CORAL_BLOCKS) || s.is(BlockTags.OVERWORLD_CARVER_REPLACEABLES)
+                || s.is(Blocks.MAGMA_BLOCK) || s.is(Blocks.BLACKSTONE) || s.is(Blocks.BASALT) || s.is(Blocks.OBSIDIAN) || s.is(Blocks.CACTUS) || s.is(Blocks.MUSHROOM_STEM)
+                || s.is(Blocks.RED_MUSHROOM_BLOCK) || s.is(Blocks.BROWN_MUSHROOM_BLOCK) || s.is(Blocks.MOSS_BLOCK) || s.is(Blocks.BAMBOO);
+    }
+}

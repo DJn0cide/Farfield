@@ -4,12 +4,14 @@
 | `core/.../FarTile.java` | 64 x 64 columns as runs (bottom, top, block) with palettes for blocks and biome tints. `Builder`: columns in rising order, runs from below; joins what continues, throws on overlap |
 | `core/.../FarView.java` | which tiles surround a point: nested squares, each centred on a multiple of two of its tiles so it fits the next grid exactly. Nearest first |
 | `core/.../TileCodec.java` | tile to bytes and back: like with like, height differences, deflate. A damaged tile gives `IllegalArgumentException`, never anything else (tested) |
-| `core/.../api/FarWorld.java` | what a renderer sees: planet radius, floor, `request(quick, full, built, ready)`; a tile comes as ROUGH, LAND (no structures yet) or DONE, `done(place)` says that a LAND tile lacks nothing. Halcyon keeps a copy: change both |
+| `core/.../api/FarWorld.java` | what a renderer sees: planet radius, floor, `request(quick, full, built, ready)`; a tile comes as ROUGH, LAND (no structures yet) or DONE, `done(place)` says that a LAND tile lacks nothing; NEWER replaces what was handed over, for places the renderer still `wants`. Halcyon keeps a copy: change both |
 | `mod/.../FarService.java` | the wanted tiles and up to 6 threads of the lowest priority. Structures are a list of their own behind all land; one thread always stays free of them, and a new request stops them between two structures. No locks: a thread of that priority may be put aside while holding one |
 | `mod/.../TileMaker.java` | one tile from Geoforge's `LodColumns`; `makeRough` takes a sample every 8 blocks or more and copies it wide |
 | `mod/.../HeightCheck.java` | debug (`-Pcheck="x,z;x,z"`): tiles against the chunks the game generates there |
 | `mod/.../Farfield.java` | entry point: starts and stops the service with the world, after Geoforge's own start listeners (phase `farfield:late`), or structures would be missing |
 | `mod/.../Capture.java` | debug: whole views as files (`-Pcapture`, `-Pfast` without structures, `-Prough`, `-Pjfr=<file>`), with each block's map colour, tint and light |
+| `core/.../RealTile.java`, `RealStore.java`, `TileFile.java`, `mod/.../ChunkReader.java`, `RealLand.java`, `SavedChunks.java` | real chunks and builds: `docs/real-chunks.md` |
+| `mod/.../RealCheck.java` | debug (`-Preal="x,z"`): columns against the chunks, a tower over a restart, size and time |
 | `spike/` | drawing tests, `docs/drawing-test.md` |
 
 Test servers of the three projects have ports of their own (Farfield 25601, Geoforge 25602), but only one Minecraft may run at a time (CLAUDE.md).

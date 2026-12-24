@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.farfield.mod.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["ServerChunkCacheMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

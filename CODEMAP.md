@@ -245,7 +245,7 @@ Mod entry point; inactive without Geoforge.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Guesses.java`
-TODO: summary.
+Guessed tiles made before, packed in memory: real chunks are laid over them, places one returns to are there at once.
 <!-- auto -->
 - L13 class `Guesses` — Guessed tiles that were made before, packed (5 to 8 KB each): a tile whose real chunks change is laid out a...
 - L15 record `Entry`

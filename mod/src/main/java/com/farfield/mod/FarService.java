@@ -109,7 +109,7 @@ final class FarService implements FarWorld, AutoCloseable {
         return r == null ? guess : r.over(guess, b);
     }
 
-    private RealTile real(FarView.Place p) { RealLand l = real; return l == null ? null : l.get(p); }
+    private RealTile real(FarView.Place p) { RealLand l = real; return l == null || p.level() >= FarTile.CAVES ? null : l.get(p); }
 
     private void renew(TileMaker maker, FarTile.Builder b, FarView.Place p) {
         queued.remove(p);                              // first: a change from now on counts again
@@ -125,6 +125,14 @@ final class FarService implements FarWorld, AutoCloseable {
             j.ready.tile(r.whole() ? r.tile : r.over(guess(maker, p), b), NEWER);
             remade.incrementAndGet();
         } catch (Throwable e) { if (!closed) failed("renewed", p, e); }
+    }
+
+    private FarTile caves(TileMaker maker, FarView.Place p) {
+        Guesses.Guess g = guesses.get(p);
+        if (g != null) return g.tile();
+        FarTile t = maker.makeCaves(p.level() - FarTile.CAVES, p.x(), p.z());
+        guesses.put(t, true);
+        return t;
     }
 
     /** With its structures. */
@@ -152,6 +160,7 @@ final class FarService implements FarWorld, AutoCloseable {
             RealTile r = real(p);
             Guesses.Guess g;
             if (r != null && r.whole()) { t = r.tile; stage = DONE; }
+            else if (p.level() >= FarTile.CAVES) { t = caves(maker, p); stage = DONE; }
             else if ((g = guesses.get(p)) != null) { t = laid(g.tile(), p, b); stage = g.full() ? DONE : LAND; }
             else {
                 t = rough ? maker.makeRough(p.level(), p.x(), p.z()) : maker.make(p.level(), p.x(), p.z(), false);

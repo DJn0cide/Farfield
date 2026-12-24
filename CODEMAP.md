@@ -64,15 +64,15 @@ The real land of a world on disk at every level, what was used last in memory; `
 <!-- auto -->
 - L18 class `RealStore` — The real land of a world on disk, at every level: 32 x 32 tiles a file, "level.x.z.far".
 - L20 class `Entry`
-- L32 `RealStore(dir, levels, toDisk, fromDisk)` — @param toDisk the lasting number of a block, from its number in this run of the game; fromDisk: back
-- L44 `get(level, x, z)` — Null when nothing real is known there.
-- L63 `put(now)` — Takes new columns of full detail and brings every coarser level up to date.
-- L91 `keep(p, t, changed)`
-- L103 `write(p, e)`
-- L111 `flush(most)` — Writes a part of what changed, so nobody waits long for the store.
-- L120 `file(p, make)`
-- L133 `bytes()` — What lies on disk, in bytes.
-- L139 `close()`
+- L33 `RealStore(dir, levels, toDisk, fromDisk)` — @param toDisk the lasting number of a block, from its number in this run of the game; fromDisk: back
+- L45 `get(level, x, z)` — Null when nothing real is known there.
+- L74 `put(now)` — Takes new columns of full detail and brings every coarser level up to date.
+- L103 `keep(p, t, changed)`
+- L115 `write(p, e)`
+- L123 `flush(most)` — Writes a part of what changed, so nobody waits long for the store.
+- L132 `file(p, make)`
+- L145 `bytes()` — What lies on disk, in bytes.
+- L151 `close()`
 <!-- /auto -->
 
 ### `core/src/main/java/com/farfield/core/RealTile.java`
@@ -218,21 +218,23 @@ The list of wanted tiles and the low-priority threads that make them; no locks.
 - L21 class `FarService` — Far terrain of a Geoforge world run by this game: a list of wanted tiles and a few threads of the lowest pr...
 - L26 record `Job` — One request; next counts through quick, then full; nextBuilt through built.
 - L27 `Job(quick, full, built, ready)`
-- L48 `FarService(gen)`
-- L58 `planetRadius()`
-- L63 `floor()`
-- L65 `request(quick, full, built, ready)`
-- L70 `real(land)`
-- L71 `remade()`
-- L74 `changed(places)` — Real land has changed there.
-- L79 `work()`
-- L98 `laid(guess, p, b)` — With the real chunks in it.
-- L103 `real(p)`
-- L105 `renew(maker, b, p)`
-- L117 `land(maker, b, j, i)`
-- L142 `build(maker, b, j, i)`
-- L154 `failed(what, p, e)`
-- L157 `close()` — Waits for the threads: the world's generator goes right after.
+- L53 `FarService(gen)`
+- L63 `planetRadius()`
+- L68 `floor()`
+- L70 `request(quick, full, built, ready)`
+- L76 `real(land)`
+- L77 `remade()`
+- L80 `changed(places)` — Real land has changed there.
+- L85 `work()`
+- L107 `laid(guess, p, b)` — With the real chunks in it.
+- L112 `real(p)`
+- L114 `renew(maker, b, p)`
+- L131 `guess(maker, p)` — With its structures.
+- L140 `finished(j, p)` — Nothing more comes for this place in this request.
+- L145 `land(maker, b, j, i)`
+- L177 `build(maker, b, j, i)`
+- L194 `failed(what, p, e)`
+- L197 `close()` — Waits for the threads: the world's generator goes right after.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Farfield.java`
@@ -240,6 +242,19 @@ Mod entry point; inactive without Geoforge.
 <!-- auto -->
 - L14 class `Farfield` — Far terrain data for Geoforge worlds.
 - L21 `onInitialize()`
+<!-- /auto -->
+
+### `mod/src/main/java/com/farfield/mod/Guesses.java`
+TODO: summary.
+<!-- auto -->
+- L13 class `Guesses` — Guessed tiles that were made before, packed (5 to 8 KB each): a tile whose real chunks change is laid out a...
+- L15 record `Entry`
+- L17 record `Guess` — full: the structures are in it, too.
+- L22 `put(t, full)`
+- L32 `full(p)` — The land that is there lacks nothing.
+- L34 `get(p)`
+- L40 `bytes()`
+- L41 `size()`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/HeightCheck.java`

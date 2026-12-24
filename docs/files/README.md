@@ -10,7 +10,7 @@
 | `mod/.../HeightCheck.java` | debug (`-Pheights="x,z;x,z"`): tiles against the chunks the game generates there |
 | `mod/.../Farfield.java` | entry point: starts and stops the service with the world, after Geoforge's own start listeners (phase `farfield:late`), or structures would be missing |
 | `mod/.../Capture.java` | debug: whole views as files (`-Pcapture`, `-Pfast` without structures, `-Prough`, `-Pjfr=<file>`), with each block's map colour, tint and light |
-| `core/.../RealTile.java`, `RealStore.java`, `TileFile.java`, `mod/.../ChunkReader.java`, `RealLand.java`, `SavedChunks.java` | real chunks and builds: `docs/real-chunks.md` |
+| `core/.../RealTile.java`, `RealStore.java`, `TileFile.java`, `mod/.../ChunkReader.java`, `RealLand.java`, `SavedChunks.java`, `Guesses.java` | real chunks and builds: `docs/real-chunks.md` |
 | `mod/.../RealCheck.java` | debug (`-Preal="x,z"`): columns against the chunks, a tower over a restart, size and time |
 | `spike/` | drawing tests, `docs/drawing-test.md` |
 

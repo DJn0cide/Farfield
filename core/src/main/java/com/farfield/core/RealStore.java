@@ -27,6 +27,7 @@ public final class RealStore implements AutoCloseable {
     private final LinkedHashMap<FarView.Place, TileFile> files = new LinkedHashMap<>(64, 0.75f, true);
     private final RealTile.Builder builder = new RealTile.Builder();
     private boolean closed;
+    private long puts;
 
     /** @param toDisk the lasting number of a block, from its number in this run of the game; fromDisk: back */
     public RealStore(Path dir, int levels, IntUnaryOperator toDisk, IntUnaryOperator fromDisk) throws IOException {
@@ -40,28 +41,39 @@ public final class RealStore implements AutoCloseable {
         }
     }
 
-    /** Null when nothing real is known there. */
-    public synchronized RealTile get(int level, int x, int z) {
+    /** Null when nothing real is known there. Unpacks outside the lock: many threads ask while a view loads. */
+    public RealTile get(int level, int x, int z) {
         FarView.Place p = new FarView.Place(level, x, z);
-        Entry e = kept.get(p);
-        if (e != null) return e.tile;
-        if (closed) return null;
-        try {
-            TileFile f = file(p, false);
-            int i = TileFile.index(x, z);
-            if (f == null || !f.has(i)) return null;
-            byte[] b = f.read(i);
-            RealTile t = b == null ? null : TileCodec.decodeReal(b, fromDisk);
-            if (t == null || t.tile.level != level || t.tile.x != x || t.tile.z != z) return null;
-            keep(p, t, false);
-            return t;
-        } catch (IllegalArgumentException damaged) { return null; }      // made again from the chunks when they are next loaded
-        catch (IOException ex) { throw new UncheckedIOException(ex); }
+        while (true) {
+            byte[] b;
+            long seen;
+            synchronized (this) {
+                Entry e = kept.get(p);
+                if (e != null) return e.tile;
+                if (closed) return null;
+                seen = puts;
+                try {
+                    TileFile f = file(p, false);
+                    int i = TileFile.index(x, z);
+                    b = f == null || !f.has(i) ? null : f.read(i);
+                } catch (IOException ex) { throw new UncheckedIOException(ex); }
+                if (b == null) return null;
+            }
+            RealTile t;
+            try { t = TileCodec.decodeReal(b, fromDisk); } catch (IllegalArgumentException damaged) { return null; }      // made again from the chunks when they are next loaded
+            if (t.tile.level != level || t.tile.x != x || t.tile.z != z) return null;
+            synchronized (this) {
+                if (seen != puts) continue;            // it may be another by now
+                if (!closed) keep(p, t, false);
+                return t;
+            }
+        }
     }
 
     /** Takes new columns of full detail and brings every coarser level up to date. Returns the places whose land is another now. */
     public synchronized List<FarView.Place> put(Collection<RealTile> now) {
         List<FarView.Place> all = new ArrayList<>();
+        puts++;
         var changed = new LinkedHashSet<FarView.Place>();
         for (RealTile t : now) {
             RealTile old = get(0, t.tile.x, t.tile.z), next = RealTile.update(old, t, builder);

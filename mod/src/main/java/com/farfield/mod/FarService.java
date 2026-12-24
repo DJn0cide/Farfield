@@ -3,12 +3,14 @@ package com.farfield.mod;
 import com.farfield.api.FarWorld;
 import com.farfield.core.FarTile;
 import com.farfield.core.FarView;
+import com.farfield.core.RealTile;
 import com.geoforge.mod.structure.LodStructures;
 import com.geoforge.mod.world.GeoChunkGenerator;
 
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 
@@ -20,10 +22,12 @@ final class FarService implements FarWorld, AutoCloseable {
     /** Three quarters of the real cores, at most 6, at the lowest priority: the game's own threads come first. */
     private static final int THREADS = Math.clamp(Runtime.getRuntime().availableProcessors() * 3 / 8, 1, 6);
 
-    /** One request; next counts through quick, then full; nextBuilt through built. complete: places whose land came with everything. */
-    private record Job(List<FarView.Place> quick, List<FarView.Place> full, List<FarView.Place> built, Ready ready, AtomicInteger next, AtomicInteger nextBuilt, Set<FarView.Place> complete) {
+    /** One request; next counts through quick, then full; nextBuilt through built. complete: places whose land came with everything; open: places that are not finished yet. */
+    private record Job(List<FarView.Place> quick, List<FarView.Place> full, List<FarView.Place> built, Ready ready, AtomicInteger next, AtomicInteger nextBuilt, Set<FarView.Place> complete, Set<FarView.Place> open) {
         Job(List<FarView.Place> quick, List<FarView.Place> full, List<FarView.Place> built, Ready ready) {
-            this(List.copyOf(quick), List.copyOf(full), List.copyOf(built), ready, new AtomicInteger(), new AtomicInteger(), ConcurrentHashMap.newKeySet());
+            this(List.copyOf(quick), List.copyOf(full), List.copyOf(built), ready, new AtomicInteger(), new AtomicInteger(), ConcurrentHashMap.newKeySet(), ConcurrentHashMap.newKeySet());
+            open.addAll(full);
+            open.addAll(built);
         }
     }
 
@@ -36,6 +40,15 @@ final class FarService implements FarWorld, AutoCloseable {
     /** Threads at structures: always one fewer than there are, so new land has a hand free. */
     private final AtomicInteger building = new AtomicInteger();
     private volatile boolean closed;
+    /** Real chunks, or null: guessed land only. */
+    private volatile RealLand real;
+    /** Places whose real land is another than what was handed over, in order; the set says which are in the queue. */
+    private final ConcurrentLinkedQueue<FarView.Place> changed = new ConcurrentLinkedQueue<>();
+    private final Set<FarView.Place> queued = ConcurrentHashMap.newKeySet();
+    private final AtomicInteger remade = new AtomicInteger();
+    /** Real land changed there while the tile was still being made: laid out again when that is finished. */
+    private final Set<FarView.Place> waiting = ConcurrentHashMap.newKeySet();
+    private final Guesses guesses = new Guesses();
 
     FarService(GeoChunkGenerator gen) {
         this.gen = gen;
@@ -56,33 +69,99 @@ final class FarService implements FarWorld, AutoCloseable {
 
     @Override public void request(List<FarView.Place> quick, List<FarView.Place> full, List<FarView.Place> built, Ready ready) {
         job = new Job(quick, full, built, ready);
+        for (var it = waiting.iterator(); it.hasNext(); ) { FarView.Place p = it.next(); it.remove(); if (queued.add(p)) changed.add(p); }      // the old request finishes nothing any more
+        for (Thread t : threads) LockSupport.unpark(t);
+    }
+
+    void real(RealLand land) { real = land; }
+    int remade() { return remade.get(); }
+
+    /** Real land has changed there. */
+    void changed(List<FarView.Place> places) {
+        for (var p : places) if (queued.add(p)) changed.add(p);
         for (Thread t : threads) LockSupport.unpark(t);
     }
 
     private void work() {
         TileMaker maker = new TileMaker(gen, true);
+        FarTile.Builder over = new FarTile.Builder();
+        boolean hurry = false;
         while (!closed) {
             Job j = job;
             int land = j.quick.size() + j.full.size(), i = j.next.get() < land ? j.next.getAndIncrement() : land;
-            if (i < land) { land(maker, j, i); continue; }
+            boolean first = i < j.quick.size();
+            if (first != hurry) Thread.currentThread().setPriority((hurry = first) ? Thread.NORM_PRIORITY - 1 : Thread.MIN_PRIORITY);      // the game makes its chunks after a teleport, too, and would leave the first look nothing
+            if (i < land) { land(maker, over, j, i); continue; }
+            FarView.Place c = changed.poll();
+            if (c != null) { renew(maker, over, c); continue; }
             boolean more = false;
             if (j.nextBuilt.get() < j.built.size()) {
                 more = building.incrementAndGet() <= Math.max(1, THREADS - 1);
-                try { if (more && (i = j.nextBuilt.getAndIncrement()) < j.built.size()) build(maker, j, i); } finally { building.decrementAndGet(); }
+                try { if (more && (i = j.nextBuilt.getAndIncrement()) < j.built.size()) build(maker, over, j, i); } finally { building.decrementAndGet(); }
             }
             if (!more && j == job && !closed) LockSupport.park(this);      // a request in between has left its permit: this returns at once
         }
     }
 
-    private void land(TileMaker maker, Job j, int i) {
+    /** With the real chunks in it. */
+    private FarTile laid(FarTile guess, FarView.Place p, FarTile.Builder b) {
+        RealTile r = real(p);
+        return r == null ? guess : r.over(guess, b);
+    }
+
+    private RealTile real(FarView.Place p) { RealLand l = real; return l == null ? null : l.get(p); }
+
+    private void renew(TileMaker maker, FarTile.Builder b, FarView.Place p) {
+        queued.remove(p);                              // first: a change from now on counts again
+        Job j = job;
+        if (j.ready == null || !j.ready.wants(p)) return;
+        if (j.open.contains(p)) {
+            waiting.add(p);
+            if (j == job && j.open.contains(p) || !waiting.remove(p)) return;      // finished in between: then nobody else looks at it
+        }
+        try {
+            RealTile r = real(p);
+            if (r == null) return;
+            j.ready.tile(r.whole() ? r.tile : r.over(guess(maker, p), b), NEWER);
+            remade.incrementAndGet();
+        } catch (Throwable e) { if (!closed) failed("renewed", p, e); }
+    }
+
+    /** With its structures. */
+    private FarTile guess(TileMaker maker, FarView.Place p) {
+        Guesses.Guess g = guesses.get(p);
+        if (g != null && g.full()) return g.tile();
+        FarTile t = maker.make(p.level(), p.x(), p.z(), true);
+        guesses.put(t, true);
+        return t;
+    }
+
+    /** Nothing more comes for this place in this request. */
+    private void finished(Job j, FarView.Place p) {
+        j.open.remove(p);
+        if (waiting.remove(p)) changed(List.of(p));
+    }
+
+    private void land(TileMaker maker, FarTile.Builder b, Job j, int i) {
         boolean rough = i < j.quick.size();
         FarView.Place p = rough ? j.quick.get(i) : j.full.get(i - j.quick.size());
-        if (!rough && !started.add(p)) return;
+        if (!rough && (j.complete.contains(p) || !started.add(p))) return;       // came whole at the first look
         FarTile t;
         int stage = ROUGH;
         try {
-            t = rough ? maker.makeRough(p.level(), p.x(), p.z()) : maker.make(p.level(), p.x(), p.z(), false);
-            if (!rough) stage = maker.complete() ? DONE : LAND;
+            RealTile r = real(p);
+            Guesses.Guess g;
+            if (r != null && r.whole()) { t = r.tile; stage = DONE; }
+            else if ((g = guesses.get(p)) != null) { t = laid(g.tile(), p, b); stage = g.full() ? DONE : LAND; }
+            else {
+                t = rough ? maker.makeRough(p.level(), p.x(), p.z()) : maker.make(p.level(), p.x(), p.z(), false);
+                if (!rough) {
+                    boolean full = maker.complete() || p.level() > LAST_WITH_STRUCTURES;
+                    stage = maker.complete() ? DONE : LAND;
+                    guesses.put(t, full);
+                }
+                t = laid(t, p, b);
+            }
         } catch (Throwable e) {
             if (closed) return;
             failed("made", p, e);
@@ -92,18 +171,24 @@ final class FarService implements FarWorld, AutoCloseable {
         if (stage == DONE) j.complete.add(p);
         try { job.ready.tile(t, stage); } catch (Throwable e) { failed("taken", p, e); }
         if (!rough) started.remove(p);                 // only now: see build
+        if (stage == DONE || !rough && p.level() > LAST_WITH_STRUCTURES) finished(j, p);
     }
 
-    private void build(TileMaker maker, Job j, int i) {
+    private void build(TileMaker maker, FarTile.Builder b, Job j, int i) {
         FarView.Place p = j.built.get(i);
         if (j.complete.contains(p)) return;
         try {
             int size = FarTile.N << p.level(), x = p.x() * size, z = p.z() * size;
             var feet = LodStructures.gather(x, z, x + size, z + size, 1 << p.level(), () -> job != j || closed);
             if (feet == null || job != j) return;                     // asked for again if it is still wanted
-            if (feet.isEmpty() && !started.contains(p)) j.ready.done(p);      // else another thread still has its land in hand: "nothing to add" would come before it
-            else j.ready.tile(maker.make(p.level(), p.x(), p.z(), true), DONE);
+            if (feet.isEmpty() && !started.contains(p)) { guesses.full(p); j.ready.done(p); }      // else another thread still has its land in hand: "nothing to add" would come before it
+            else {
+                FarTile t = maker.make(p.level(), p.x(), p.z(), true);
+                guesses.put(t, true);
+                j.ready.tile(laid(t, p, b), DONE);
+            }
         } catch (Throwable e) { if (!closed) failed("built", p, e); }
+        finished(j, p);
     }
 
     private void failed(String what, FarView.Place p, Throwable e) { if (failures.getAndIncrement() < 3) Farfield.LOG.error("far tile {} could not be {}", p, what, e); }

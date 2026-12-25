@@ -37,7 +37,7 @@ public final class Farfield implements ModInitializer {
     }
 
     static Land land(ServerLevel level) {
-        Land l = GEOFORGE ? GeoLand.of(level.getChunkSource().getGenerator()) : null;
+        Land l = GEOFORGE ? GeoLand.of(level) : null;
         return l != null ? l : NoiseLand.of(level);
     }
 

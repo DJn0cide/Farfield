@@ -5,7 +5,7 @@ repositories { mavenCentral() }
 
 // Geoforge and the pack, from its own checkout (build Geoforge first). Farfield does nothing without Geoforge
 def geoforge = file('../../ModCreation/mod')
-def geoforgeJar = new File(geoforge, 'build/libs/geoforge-0.1.0.jar')
+def geoforgeJar = new File(project.findProperty('geoforgeJar') ?: "$geoforge/build/libs/geoforge-0.1.0.jar")      // -PgeoforgeJar=<file>: another build
 if (!geoforgeJar.exists()) throw new GradleException("Build Geoforge first: $geoforgeJar is missing")
 
 loom {

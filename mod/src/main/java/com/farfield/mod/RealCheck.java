@@ -106,7 +106,7 @@ final class RealCheck {
         @Override public void close() throws java.io.IOException { for (var f : open.values()) f.close(); }
     }
 
-    private static RealLand open(MinecraftServer server, GeoChunkGenerator gen) throws Exception { return new RealLand(server.overworld(), new GeoLand(gen), places -> {}); }
+    private static RealLand open(MinecraftServer server, GeoChunkGenerator gen) throws Exception { return new RealLand(server.overworld(), new GeoLand(server.overworld(), gen), places -> {}); }
 
     /** Two rounds and a bit: marked, ripe, read. */
     private static void settle(RealLand land) throws InterruptedException { Thread.sleep(3500); }

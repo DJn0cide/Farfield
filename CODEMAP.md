@@ -18,15 +18,17 @@ What a renderer sees of Farfield: planet radius, floor, request for tiles and th
 - L12 interface `FarWorld` — The far terrain of one of the worlds (dimensions) being played, for whoever draws it.
 - L21 `planetRadius()` — The planet's radius in blocks: at a distance d the land lies d * d / (2 * radius) lower.
 - L24 `latitude(z)` — Degrees north of the equator at a block's z.
-- L27 `floor()` — World height of the lowest block.
-- L30 interface `Ready` — Takes what is finished, on a worker thread.
-- L43 `request(quick, full, built, ready)` — Makes tiles: first a rough version of every place in quick (a few milliseconds each), then the land of thos...
-- L46 `threads(count)` — How many threads make tiles, from now on; 0: as many as suit the processor.
-- L49 `caves()` — The caves of FarTile#CAVES are there.
-- L52 `of(dimension)` — @param dimension its id, as "minecraft:overworld"; null when there is no far land there
-- L55 `set(dimension, world)` — Farfield's side; null takes it away.
-- L57 class `Worlds`
-- L59 `Worlds()`
+- L30 `seasons(x0, z0, step, across, y0, yStep, high...)` — What the season does to the colour of plants at across x across x high points, x first, then z, then the he...
+- L33 `plant(blockState)` — How a block takes the season's colour: 0 not at all, 1 autumn, 2 evergreen, 3 grass; its autumn colour (0xR...
+- L36 `floor()` — World height of the lowest block.
+- L39 interface `Ready` — Takes what is finished, on a worker thread.
+- L52 `request(quick, full, built, ready)` — Makes tiles: first a rough version of every place in quick (a few milliseconds each), then the land of thos...
+- L55 `threads(count)` — How many threads make tiles, from now on; 0: as many as suit the processor.
+- L58 `caves()` — The caves of FarTile#CAVES are there.
+- L61 `of(dimension)` — @param dimension its id, as "minecraft:overworld"; null when there is no far land there
+- L64 `set(dimension, world)` — Farfield's side; null takes it away.
+- L66 class `Worlds`
+- L68 `Worlds()`
 <!-- /auto -->
 
 ## `core/src/main/java/com/farfield/core/`
@@ -246,23 +248,25 @@ The list of wanted tiles and the low-priority threads that make them; no locks.
 - L73 `latitude(z)`
 - L74 `floor()`
 - L75 `caves()`
-- L77 `request(quick, full, built, ready)`
-- L89 `threads(count)`
-- L94 `wake()`
-- L96 `real(land)`
-- L97 `remade()`
-- L100 `changed(places)` — Real land has changed there.
-- L105 `work(me)`
-- L129 `laid(guess, p, b)` — With the real chunks in it.
-- L134 `real(p)`
-- L136 `renew(maker, b, p)`
-- L152 `caves(maker, p)`
-- L161 `guess(maker, p)` — With its structures.
-- L170 `finished(j, p)` — Nothing more comes for this place in this request.
-- L175 `make(maker, b, j, i)`
-- L209 `build(maker, b, j, i)`
-- L225 `failed(what, p, e)`
-- L228 `close()` — Waits for the threads: the world's generator goes right after.
+- L76 `plant(blockState)`
+- L77 `seasons(x0, z0, step, across, y0, yStep, high...)`
+- L81 `request(quick, full, built, ready)`
+- L93 `threads(count)`
+- L98 `wake()`
+- L100 `real(land)`
+- L101 `remade()`
+- L104 `changed(places)` — Real land has changed there.
+- L109 `work(me)`
+- L133 `laid(guess, p, b)` — With the real chunks in it.
+- L138 `real(p)`
+- L140 `renew(maker, b, p)`
+- L156 `caves(maker, p)`
+- L165 `guess(maker, p)` — With its structures.
+- L174 `finished(j, p)` — Nothing more comes for this place in this request.
+- L179 `make(maker, b, j, i)`
+- L213 `build(maker, b, j, i)`
+- L229 `failed(what, p, e)`
+- L232 `close()` — Waits for the threads: the world's generator goes right after.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Farfield.java`
@@ -280,14 +284,16 @@ Mod entry point; inactive without Geoforge.
 ### `mod/src/main/java/com/farfield/mod/GeoLand.java`
 Land of a Geoforge planet; the only class besides its checks that touches Geoforge.
 <!-- auto -->
-- L8 record `GeoLand` — A Geoforge planet.
-- L9 `of(g)`
-- L11 `radius()`
-- L12 `latitude(z)`
-- L13 `floor()`
-- L14 `caves()`
-- L15 `about()`
-- L16 `maker()`
+- L10 record `GeoLand` — A Geoforge planet.
+- L11 `of(level)`
+- L13 `radius()`
+- L14 `latitude(z)`
+- L15 `floor()`
+- L16 `caves()`
+- L17 `plant(blockState)`
+- L18 `seasons(x0, z0, step, across, y0, yStep, high...)`
+- L21 `about()`
+- L22 `maker()`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Guesses.java`
@@ -323,9 +329,11 @@ What a world must answer about its land, and the maker of tiles (one per thread)
 - L11 `latitude(z)`
 - L12 `floor()`
 - L14 `caves()` — Does it know the big caves deep under the land?
-- L16 `about()` — Real chunks are kept as long as this stays the same.
-- L18 `maker()` — One per thread.
-- L20 interface `Maker`
+- L16 `seasons(x0, z0, step, across, y0, yStep, high...)` — As in com.farfield.api.FarWorld#seasons.
+- L17 `plant(blockState)`
+- L19 `about()` — Real chunks are kept as long as this stays the same.
+- L21 `maker()` — One per thread.
+- L23 interface `Maker`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/NoiseCheck.java`

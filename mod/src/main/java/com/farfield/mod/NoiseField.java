@@ -13,6 +13,7 @@ import net.minecraft.world.level.levelgen.Noises;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.synth.BlendedNoise;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
+import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -25,6 +26,25 @@ import java.util.Map;
  * Overworld) and goes straight in between; so does this, so what it says is what a chunk gets before caves are carved into it. One per thread.
  */
 final class NoiseField {
+    /** The End's islands: the game looks at 25 x 25 chunks around every column, mostly the same ones as for the column before. */
+    private static final class Islands extends SimplexNoise {
+        private static final int WIDE = 512, DEEP = 64;           // columns come row by row: some 25 rows are asked for at a time
+        private final SimplexNoise in;
+        private final long[] keys = new long[WIDE * DEEP];
+        private final double[] values = new double[WIDE * DEEP];
+        Islands(SimplexNoise in) { super(new LegacyRandomSource(0)); this.in = in; Arrays.fill(keys, Long.MIN_VALUE); }
+
+        @Override public double getValue(double x, double y) {
+            int i = (int) x, k = (int) y;
+            if (i != x || k != y) return in.getValue(x, y);
+            long key = (long) i << 32 | k & 0xFFFFFFFFL;
+            int slot = (k & DEEP - 1) * WIDE + (i & WIDE - 1);
+            if (keys[slot] == key) return values[slot];
+            keys[slot] = key;
+            return values[slot] = in.getValue(x, y);
+        }
+    }
+
     /** Where the functions are asked. */
     private static final class At implements DensityFunction.FunctionContext {
         int x, y, z;
@@ -159,7 +179,10 @@ final class NoiseField {
         private DensityFunction wired(DensityFunction f) {
             if (f instanceof BlendedNoise b) return b.withNewRandom(legacy ? new LegacyRandomSource(seed) : random.random.fromHashOf(ResourceLocation.withDefaultNamespace("terrain")));
             // looks at 625 places and never at the height, which the game's own router does not say
-            return f instanceof DensityFunctions.EndIslandDensityFunction ? new Flat(new DensityFunctions.EndIslandDensityFunction(seed), false) : f;
+            if (!(f instanceof DensityFunctions.EndIslandDensityFunction)) return f;
+            var end = new DensityFunctions.EndIslandDensityFunction(seed);
+            end.islandNoise = new Islands(end.islandNoise);
+            return new Flat(end, false);
         }
 
         @SuppressWarnings("deprecation") @Override public DensityFunction.NoiseHolder visitNoise(DensityFunction.NoiseHolder h) {
@@ -175,6 +198,7 @@ final class NoiseField {
     }
 
     private DensityFunction remember(DensityFunction f) {
+        if (f instanceof DensityFunctions.HolderHolder h) return h.function().value();          // only a name around a function that has been through here
         if (f instanceof DensityFunctions.TwoArgumentSimpleFunction t && t.type() == DensityFunctions.TwoArgumentSimpleFunction.Type.MIN) return new Least(t.argument1(), t.argument2());
         if (!(f instanceof DensityFunctions.MarkerOrMarked m)) return f;
         switch (m.type()) {

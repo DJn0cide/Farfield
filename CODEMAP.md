@@ -352,43 +352,46 @@ Dev check `-Dfarfield.noise`: tiles against generated chunks, and the cost of a 
 ### `mod/src/main/java/com/farfield/mod/NoiseField.java`
 Is there ground at a block, by the game's own density functions with their own memories (not C2ME's).
 <!-- auto -->
-- L27 class `NoiseField` — Is there ground at a block?
-- L29 class `At` — Where the functions are asked.
-- L31 `blockX()`
-- L32 `blockY()`
-- L33 `blockZ()`
-- L37 class `Flat` — Remembers the last answers by block column (or by 4 x 4 blocks), for functions that do not ask for the height.
-- L44 `Flat(in, coarse)`
-- L46 `compute(c)`
-- L59 class `Last`
-- L62 `Last(in)`
-- L63 `compute(c)`
-- L70 class `Least` — The lesser of two.
-- L72 `Least(in, other)`
-- L73 `compute(c)`
-- L74 `minValue()`
-- L75 `maxValue()`
-- L79 class `Corners` — Known at the corners of the cells, straight in between.
-- L82 `Corners(in)`
-- L84 `corner(i, k, j)`
-- L94 `column(i, k, j, fy)`
-- L99 `compute(c)`
-- L114 class `Wrapped`
-- L116 `Wrapped(in)`
-- L117 `minValue()`
-- L118 `maxValue()`
-- L119 `codec()`
-- L131 `NoiseField(settings, random, seed, biomes, minY,...)`
-- L151 class `Seeds` — Gives the settings' functions this world's noises, as RandomState does, and puts the memories in.
-- L155 `Seeds(legacy, random, seed)`
-- L157 `apply(f)`
-- L159 `wired(f)`
-- L165 `visitNoise(h)`
-- L177 `remember(f)`
-- L189 `square(x, z, n, step)` — From now on columns of this square are asked for: n a side, step blocks wide, each looked at in its middle ...
-- L201 `solid(x, y, z)`
-- L204 `depth(x, y, z)` — The game's own measure of how deep under the land a block is: 0 at about the ground, 1 is 128 blocks.
-- L206 `biome(x, y, z)`
+- L28 class `NoiseField` — Is there ground at a block?
+- L30 class `Islands` — The End's islands: the game looks at 25 x 25 chunks around every column, mostly the same ones as for the co...
+- L35 `Islands(in)`
+- L37 `getValue(x, y)`
+- L49 class `At` — Where the functions are asked.
+- L51 `blockX()`
+- L52 `blockY()`
+- L53 `blockZ()`
+- L57 class `Flat` — Remembers the last answers by block column (or by 4 x 4 blocks), for functions that do not ask for the height.
+- L64 `Flat(in, coarse)`
+- L66 `compute(c)`
+- L79 class `Last`
+- L82 `Last(in)`
+- L83 `compute(c)`
+- L90 class `Least` — The lesser of two.
+- L92 `Least(in, other)`
+- L93 `compute(c)`
+- L94 `minValue()`
+- L95 `maxValue()`
+- L99 class `Corners` — Known at the corners of the cells, straight in between.
+- L102 `Corners(in)`
+- L104 `corner(i, k, j)`
+- L114 `column(i, k, j, fy)`
+- L119 `compute(c)`
+- L134 class `Wrapped`
+- L136 `Wrapped(in)`
+- L137 `minValue()`
+- L138 `maxValue()`
+- L139 `codec()`
+- L151 `NoiseField(settings, random, seed, biomes, minY,...)`
+- L171 class `Seeds` — Gives the settings' functions this world's noises, as RandomState does, and puts the memories in.
+- L175 `Seeds(legacy, random, seed)`
+- L177 `apply(f)`
+- L179 `wired(f)`
+- L188 `visitNoise(h)`
+- L200 `remember(f)`
+- L213 `square(x, z, n, step)` — From now on columns of this square are asked for: n a side, step blocks wide, each looked at in its middle ...
+- L225 `solid(x, y, z)`
+- L228 `depth(x, y, z)` — The game's own measure of how deep under the land a block is: 0 at about the ground, 1 is 128 blocks.
+- L230 `biome(x, y, z)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/NoiseLand.java`

@@ -26,9 +26,12 @@ far land of its own: Geoforge's planet, the game's Overworld, Nether and End, da
 - Fabric's End biomes hang their seed on the world's own `Climate.Sampler`: a new one is refused. Only `MultiNoiseBiomeSource` gets ours.
 - A `min` whose first side is air skips the other: caves cost more than all the rest.
 - The End's island function looks at 625 places and is asked anew at every height by the game's router: remembered by column, a full tile takes 180 ms instead of 1,160.
+  Neighbouring columns look at mostly the same places, so their noise is remembered, too (`Islands`, 64 rows of 512, one per thread).
+- The router's `HolderHolder`s are only names: unwrapped while the functions are copied, as the game's `NoiseChunk` does.
 
 ## Measured (Ryzen 7 7800X3D, one tile of 64 x 64 columns, rough / full, without Geoforge and its pack)
 Overworld 4 / 48 ms next to the loaded chunks, 35 to 58 / 130 to 244 farther out; End 5 / 15 and about 45 / 180; Nether 2 / 19 to 20 / 84. A new view settles in 7 to 20 s.
+2026-12-25, with Halcyon's modpack at 5000 5000, all levels together, islands and names remembered: Overworld 781 to 724 ms, Nether 194 to 184, End 1,090 to 919; every tile as before.
 Against generated chunks at 5000 5000: Overworld ground exact in 4,072 of 4,096 columns (3,621 with the pack's biomes), Nether in all, 93.7 % of its filled blocks. The End there is
 almost empty (77 columns), so it says little.
 

@@ -18,6 +18,14 @@ record GeoLand(ServerLevel level, GeoChunkGenerator gen) implements Land {
     @Override public boolean seasons(double x0, double z0, double step, int across, double y0, double yStep, int high, byte[] out) {
         return GeoClimate.plants(level, x0, z0, step, across, y0, yStep, high, out);
     }
-    @Override public String about() { return "worldgen " + GeoSettings.WORLDGEN_VERSION + ", " + gen.model().settings; }
+    @Override public String about() { return "worldgen " + worldgen() + ", " + gen.model().settings; }
+
+    /** Asked while running: written plainly, Java copies the number into this class, and a newer Geoforge would go on with land of the older one. */
+    private static int worldgen() {
+        try { return GeoSettings.class.getField("WORLDGEN_VERSION").getInt(null); } catch (ReflectiveOperationException e) { return GeoSettings.WORLDGEN_VERSION; }
+    }
     @Override public Maker maker() { return new TileMaker(gen, true); }
+
+    /** Runs the generator's steps on chunks of our own without touching what it notes for the game's. */
+    static void apart(Runnable steps) { com.geoforge.mod.api.PrivateChunks.run(steps); }
 }

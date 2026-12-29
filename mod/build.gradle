@@ -22,6 +22,8 @@ loom {
             if (project.hasProperty('heights')) vmArg "-Dfarfield.check=${project.property('heights')}"   // not 'check': that is a task of every project
             if (project.hasProperty('caves')) vmArg "-Dfarfield.caves=${project.property('caves')}"
             if (project.hasProperty('real')) vmArg "-Dfarfield.real=${project.property('real')}"
+            if (project.hasProperty('world')) programArgs '--world', project.property('world')      // another than the one in server.properties; made when it is not there
+            if (project.hasProperty('ahead')) vmArg "-Dfarfield.ahead=${project.property('ahead')}"
             if (project.hasProperty('rough')) vmArg '-Dfarfield.captureRough=true'
             if (project.hasProperty('jfr')) vmArg "-XX:StartFlightRecording=filename=${project.property('jfr')},settings=profile"
             if (project.hasProperty('fast')) vmArg '-Dfarfield.captureFast=true'

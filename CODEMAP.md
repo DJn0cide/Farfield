@@ -33,6 +33,22 @@ What a renderer sees of Farfield: planet radius, floor, request for tiles and th
 
 ## `core/src/main/java/com/farfield/core/`
 
+### `core/src/main/java/com/farfield/core/Daylight.java`
+Daylight of chunks nobody lit: straight down, then spreading, a square of chunks at once (`docs/ahead.md`).
+<!-- auto -->
+- L7 class `Daylight` — Daylight in a square of chunks that never were in a world: 15 straight down to the first block that takes s...
+- L9 interface `Blocks` — How much light each block of a section takes, y z x; null: it is all air.
+- L18 `Daylight(wide, sections, tops, blocks)` — tops: by column of the whole square (z, x), the highest block counted from the lowest section, -1 for none.
+- L58 `sides(x, y, z, l)`
+- L65 `section(x, y, z)`
+- L66 `in(x, y, z)`
+- L68 `taken(x, y, z)`
+- L73 `at(x, y, z)`
+- L80 `reach(x, y, z, l)` — Light l stands beside this place.
+- L100 `nibbles(cx, cz, section)` — A section's light as the game keeps it, two places a byte; null: the same everywhere in it, see #even.
+- L108 `even(cx, cz, section)` — 15 or 0 where a section is all open or all dark, else -1.
+<!-- /auto -->
+
 ### `core/src/main/java/com/farfield/core/FarTile.java`
 One tile: 64 x 64 columns of runs, palettes, builder.
 <!-- auto -->
@@ -147,6 +163,20 @@ Tile to bytes and back, safe against damage.
 
 ## `core/src/test/java/com/farfield/core/`
 
+### `core/src/test/java/com/farfield/core/DaylightTest.java`
+Daylight against a plain brute-force version, under roofs, through leaves and water.
+<!-- auto -->
+- L8 class `DaylightTest`
+- L12 `i(x, y, z)`
+- L13 `fill(x0, x1, y0, y1, z0, z1, taken)`
+- L17 `light()`
+- L33 `lightGoesUnderARoofOneLessWithEveryBlock()`
+- L35 `fill(16, ACROSS, 20, 21, 0, ACROSS, 15)`
+- L40 `assertEquals(0, d.at(8, 9, 24)`
+- L47 `leavesAndWaterTakeALittle()`
+- L58 `asThePlainRuleHasIt()` — Against the plain rule, repeated until nothing changes.
+<!-- /auto -->
+
 ### `core/src/test/java/com/farfield/core/FarTileTest.java`
 Codec, builder, damage and view layout tests.
 <!-- auto -->
@@ -184,6 +214,33 @@ Tests of real tiles and their store: restart, towers from afar, damage.
 Build file: mod/build.gradle.
 
 ## `mod/src/main/java/com/farfield/mod/`
+
+### `mod/src/main/java/com/farfield/mod/Ahead.java`
+When there is time to spare, and which square of real land is made next (`docs/ahead.md`).
+<!-- auto -->
+- L20 class `Ahead` — Makes the real land around the player while the game has nothing better to do (docs/ahead.md): first the vi...
+- L45 `Ahead(level, service, real)`
+- L56 `load()`
+- L61 `calm(me)` — One thread as long as the game has time to spare, all of them when the player has stood still for a while.
+- L66 `player()`
+- L76 `work(me)`
+- L106 `key(x, z)`
+- L109 `next()` — The nearest square that is not whole and nobody is at.
+- L130 `pause(ms)`
+- L136 `close()` — Before the world goes.
+<!-- /auto -->
+
+### `mod/src/main/java/com/farfield/mod/AheadCheck.java`
+Debug (`-Pahead`): land made apart from the world against the game's own chunks; did the world notice?
+<!-- auto -->
+- L22 class `AheadCheck` — -Dfarfield.ahead="name:x,z;name:x,z": makes the square there on its own (PrivateChunks), looks whether the ...
+- L25 `run(server)`
+- L36 `check(server, level, site, cx, cz)`
+- L104 `name(id)`
+- L106 `equal(a, b, c)`
+- L111 `files(level)` — What the world has on disk of its chunks, points of interest and beings.
+- L120 `AheadCheck()`
+<!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/BlockChanges.java`
 Doorway of the mixin, safe without Geoforge.
@@ -255,30 +312,31 @@ The list of wanted tiles and the low-priority threads that make them; no locks.
 - L98 `wake()`
 - L100 `real(land)`
 - L101 `remade()`
-- L104 `changed(places)` — Real land has changed there.
-- L109 `work(me)`
-- L133 `laid(guess, p, b)` — With the real chunks in it.
-- L138 `real(p)`
-- L140 `renew(maker, b, p)`
-- L156 `caves(maker, p)`
-- L165 `guess(maker, p)` — With its structures.
-- L174 `finished(j, p)` — Nothing more comes for this place in this request.
-- L179 `make(maker, b, j, i)`
-- L213 `build(maker, b, j, i)`
-- L229 `failed(what, p, e)`
-- L232 `close()` — Waits for the threads: the world's generator goes right after.
+- L104 `idle()` — Somebody looks at this world, and everything they asked for is there.
+- L110 `changed(places)` — Real land has changed there.
+- L115 `work(me)`
+- L139 `laid(guess, p, b)` — With the real chunks in it.
+- L144 `real(p)`
+- L146 `renew(maker, b, p)`
+- L162 `caves(maker, p)`
+- L171 `guess(maker, p)` — With its structures.
+- L180 `finished(j, p)` — Nothing more comes for this place in this request.
+- L185 `make(maker, b, j, i)`
+- L219 `build(maker, b, j, i)`
+- L235 `failed(what, p, e)`
+- L238 `close()` — Waits for the threads: the world's generator goes right after.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Farfield.java`
 Mod entry point; inactive without Geoforge.
 <!-- auto -->
 - L19 class `Farfield` — Far terrain data for every world of a game run on this machine: Geoforge planets, the game's own Overworld,...
-- L27 `onInitialize()`
-- L39 `land(level)`
-- L44 `open(level)`
-- L61 `close(server)`
-- L71 class `Checks` — Debug tools for Geoforge's land: a class of its own, or the game would look for Geoforge's classes without it.
-- L72 `register(late)`
+- L28 `onInitialize()`
+- L41 `land(level)`
+- L46 `open(level)`
+- L64 `close(server)`
+- L76 class `Checks` — Debug tools for Geoforge's land: a class of its own, or the game would look for Geoforge's classes without it.
+- L77 `register(late)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/GeoLand.java`
@@ -293,7 +351,9 @@ Land of a Geoforge planet; the only class besides its checks that touches Geofor
 - L17 `plant(blockState)`
 - L18 `seasons(x0, z0, step, across, y0, yStep, high...)`
 - L21 `about()`
-- L22 `maker()`
+- L24 `worldgen()` — Asked while running: written plainly, Java copies the number into this class, and a newer Geoforge would go...
+- L27 `maker()`
+- L30 `apart(steps)` — Runs the generator's steps on chunks of our own without touching what it notes for the game's.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Guesses.java`
@@ -427,6 +487,46 @@ Land of every world that is not Geoforge's: ground, water, surface blocks, snow,
 - L292 `asked(x, z)` — Of a generator that is not known: what it says itself.
 <!-- /auto -->
 
+### `mod/src/main/java/com/farfield/mod/PrivateChunks.java`
+The game's own generation steps on 16 x 16 chunks that never enter the world.
+<!-- auto -->
+- L41 class `PrivateChunks` — Real chunks for far land that never enter the world: the game's own steps up to the plants and structures, ...
+- L54 `PrivateChunks(level)`
+- L62 class `Holder` — A chunk that is always as far as the step before left it.
+- L64 `Holder(chunk)`
+- L65 `getChunkIfPresentUnchecked(s)`
+- L66 `getChunkIfPresent(s)`
+- L67 `getLatestChunk()`
+- L68 `getPersistedStatus()`
+- L69 `getLatestStatus()`
+- L70 `getTicketLevel()`
+- L71 `getQueueLevel()`
+- L75 class `Region` — The game's own region tells the level of every block (beds and bells are noted down and saved) and throws i...
+- L76 `Region(level, around, step, of)`
+- L78 `isOldChunkAround(p, r)`
+- L80 `destroyBlock(p, drops, by, left)`
+- L84 `setBlock(p, s, flags, left)`
+- L102 `make(cx, cz, stop)` — On a PrivateThread only.
+- L111 `steps(cx, cz, stop)`
+- L153 `of(l)`
+- L155 `chunk(x, z)`
+- L161 interface `Step`
+- L163 `inside(x, z, around)`
+- L167 — as the reader wants them
+- L168 `read()` — ---- as the reader wants them
+- L199 `taken(s)`
+- L213 `taken(b)`
+<!-- /auto -->
+
+### `mod/src/main/java/com/farfield/mod/PrivateThread.java`
+The thread for that: a mod that asks the real world for a chunk there gets the private one.
+<!-- auto -->
+- L10 class `PrivateThread` — The thread PrivateChunks works on.
+- L13 `PrivateThread(work, name)`
+- L16 `makes(level)` — Is this thread making chunks of that level right now?
+- L21 `chunk(x, z)` — A chunk farther out than the private ones is an error: the square stays guessed land.
+<!-- /auto -->
+
 ### `mod/src/main/java/com/farfield/mod/RealCheck.java`
 Debug (`-Preal`): real chunks through the store, a tower over a restart, chunks from their files.
 <!-- auto -->
@@ -454,26 +554,30 @@ Notes loaded and changed chunks, reads them once a second on its own thread, the
 - L82 — on the server's thread
 - L83 `chunkLoaded(in, c)` — ---- on the server's thread
 - L84 `loaded(c)`
-- L87 `loadedBefore()` — The chunks around the spawn are there before any mod is told that the server has started.
-- L95 `blockChanged(in, pos)`
-- L104 — on its own
-- L105 `work()` — ---- on its own
-- L114 `round()`
-- L123 — chunks saved before: what was built before Farfield came
-- L133 `findSaved()`
-- L145 `regions(level)`
-- L146 `name(r)`
-- L149 `saved(until)` — Reads on, the region nearest to where chunks were last loaded first.
-- L189 `take(Map<Long, now)`
-- L204 `put(read)`
-- L213 `tile(of)`
-- L220 `tile(parts, tx, tz)`
-- L230 `failed(e)`
-- L233 `close()` — The last changes go in, too.
-- L246 class `Names` — Lasting numbers of blocks: the line of their name in a file that only grows.
-- L251 `Names(file)`
-- L262 `lasting(id)`
-- L272 `now(n)`
+- L87 `quietSince()` — When the last chunk was loaded; the future as long as there are saved ones to read: they count more than an...
+- L91 `ahead(tx, tz, chunks)` — A square of 4 x 4 tiles made apart from the world (Ahead.java), its chunks row by row.
+- L92 record `Made`
+- L96 `takeMade()` — Only where nothing is known: what the game itself made or somebody built stays.
+- L116 `loadedBefore()` — The chunks around the spawn are there before any mod is told that the server has started.
+- L124 `blockChanged(in, pos)`
+- L133 — on its own
+- L134 `work()` — ---- on its own
+- L145 `round()`
+- L154 — chunks saved before: what was built before Farfield came
+- L164 `findSaved()`
+- L176 `regions(level)`
+- L177 `name(r)`
+- L180 `saved(until)` — Reads on, the region nearest to where chunks were last loaded first.
+- L220 `take(Map<Long, now)`
+- L235 `put(read)`
+- L244 `tile(of)`
+- L251 `tile(parts, tx, tz)`
+- L261 `failed(e)`
+- L264 `close()` — The last changes go in, too.
+- L277 class `Names` — Lasting numbers of blocks: the line of their name in a file that only grows.
+- L282 `Names(file)`
+- L293 `lasting(id)`
+- L303 `now(n)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/SavedChunks.java`
@@ -524,8 +628,9 @@ Trees of a biome read from its features, scattered by a hash.
 ### `mod/src/main/java/com/farfield/mod/mixin/ServerChunkCacheMixin.java`
 Notes every block change a player could see.
 <!-- auto -->
-- L16 class `ServerChunkCacheMixin` — Every change a player could see comes by here, on the server's thread.
-- L20 `farfield$note(pos, ci)`
+- L20 class `ServerChunkCacheMixin` — Every change a player could see comes by here, on the server's thread; and who makes chunks apart from the ...
+- L24 `farfield$note(pos, ci)`
+- L27 `farfield$private(x, z, status, load, cir)`
 <!-- /auto -->
 
 ## `mod/src/main/resources/`

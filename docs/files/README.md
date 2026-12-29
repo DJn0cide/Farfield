@@ -13,6 +13,7 @@
 | `mod/.../Farfield.java` | entry point: a service and real chunks for every world of the game, after Geoforge's own start listeners (phase `farfield:late`), or structures would be missing |
 | `mod/.../Capture.java` | debug: whole views as files (`-Pcapture`, `-Pfast` without structures, `-Prough`, `-Pjfr=<file>`), with each block's map colour, tint and light |
 | `core/.../RealTile.java`, `RealStore.java`, `TileFile.java`, `mod/.../ChunkReader.java`, `RealLand.java`, `SavedChunks.java`, `Guesses.java` | real chunks and builds: `docs/real-chunks.md` |
+| `core/.../Daylight.java`, `mod/.../Ahead.java`, `PrivateChunks.java`, `PrivateThread.java`, `AheadCheck.java` | real land made in spare time: `docs/ahead.md` |
 | `mod/.../RealCheck.java` | debug (`-Preal="x,z"`): columns against the chunks, a tower over a restart, size and time |
 | `spike/` | drawing tests, `docs/drawing-test.md` |
 

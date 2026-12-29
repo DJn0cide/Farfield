@@ -22,6 +22,7 @@ public final class Farfield implements ModInitializer {
     static final boolean GEOFORGE = FabricLoader.getInstance().isModLoaded("geoforge");
     private static final List<FarService> services = new ArrayList<>();
     private static final List<RealLand> reals = new ArrayList<>();
+    private static final List<Ahead> aheads = new ArrayList<>();
 
     @Override
     public void onInitialize() {
@@ -30,6 +31,7 @@ public final class Farfield implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(LATE, server -> {
             if (!server.isDedicatedServer()) for (ServerLevel level : server.getAllLevels()) open(level);
             if (System.getProperty("farfield.noise") != null) NoiseCheck.run(server);
+            if (System.getProperty("farfield.ahead") != null) AheadCheck.run(server);
         });
         ServerChunkEvents.CHUNK_LOAD.register(RealLand::chunkLoaded);
         ServerLifecycleEvents.SERVER_STOPPING.register(Farfield::close);
@@ -54,6 +56,7 @@ public final class Farfield implements ModInitializer {
             service.real(real);
             BlockChanges.wanted = true;
             real.loadedBefore();
+            if (!Boolean.getBoolean("farfield.noAhead")) aheads.add(new Ahead(level, service, real));
         } catch (java.io.IOException e) { LOG.error("{}: the world's real chunks cannot be kept, far land is guessed land only", name, e);
         } catch (RuntimeException | LinkageError e) { LOG.error("{}: no far land", name, e); }
     }
@@ -61,9 +64,11 @@ public final class Farfield implements ModInitializer {
     private static void close(MinecraftServer server) {
         for (ServerLevel level : server.getAllLevels()) FarWorld.set(level.dimension().location().toString(), null);
         BlockChanges.wanted = false;
+        for (Ahead a : aheads) a.close();
         for (FarService s : services) s.close();
         for (RealLand r : reals) r.close();
         services.clear();
+        aheads.clear();
         reals.clear();
     }
 

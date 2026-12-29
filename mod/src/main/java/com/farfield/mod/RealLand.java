@@ -81,7 +81,36 @@ final class RealLand implements AutoCloseable {
 
     // ---- on the server's thread
     static void chunkLoaded(ServerLevel in, LevelChunk c) { RealLand r = ALL.get(in); if (r != null) r.loaded(c); }
-    void loaded(LevelChunk c) { marked.put(c.getPos().toLong(), c); lately = c.getPos(); }
+    void loaded(LevelChunk c) { marked.put(c.getPos().toLong(), c); lately = c.getPos(); loadedAt = System.nanoTime(); }
+    private volatile long loadedAt = System.nanoTime();
+    /** When the last chunk was loaded; the future as long as there are saved ones to read: they count more than anything made ahead. */
+    long quietSince() { return reading ? Long.MAX_VALUE / 2 : loadedAt; }
+    private volatile boolean reading = true;
+
+    /** A square of 4 x 4 tiles made apart from the world (Ahead.java), its chunks row by row. */
+    void ahead(int tx, int tz, ChunkReader.Columns[] chunks) { made.add(new Made(tx, tz, chunks)); }
+    private record Made(int tx, int tz, ChunkReader.Columns[] chunks) {}
+    private final java.util.concurrent.ConcurrentLinkedQueue<Made> made = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    /** Only where nothing is known: what the game itself made or somebody built stays. */
+    private void takeMade() {
+        for (Made m; !closed && (m = made.poll()) != null; ) {
+            List<RealTile> read = new ArrayList<>();
+            for (int t = 0; t < 16; t++) {
+                int x = t & 3, z = t >> 2;
+                RealTile known = store.get(0, m.tx + x, m.tz + z);
+                ChunkReader.Columns[] parts = new ChunkReader.Columns[16];
+                boolean any = false;
+                for (int i = 0; i < 16; i++) {
+                    if (known != null && known.has((i >> 2) * 16 * FarTile.N + (i & 3) * 16)) continue;
+                    parts[i] = m.chunks[((z * 4 + (i >> 2)) * 16) + x * 4 + (i & 3)];
+                    any = true;
+                }
+                if (any) read.add(tile(parts, m.tx + x, m.tz + z));
+            }
+            put(read);
+        }
+    }
 
     /** The chunks around the spawn are there before any mod is told that the server has started. */
     void loadedBefore() {
@@ -107,6 +136,8 @@ final class RealLand implements AutoCloseable {
             try { Thread.sleep(region == null && regions.isEmpty() ? ROUND_MS : 20); } catch (InterruptedException e) { return; }
             round();
             saved(System.nanoTime() + ROUND_MS * 1_000_000L);
+            reading = region != null || !regions.isEmpty();
+            takeMade();
             try { while (!closed && !store.flush(16)) Thread.yield(); } catch (RuntimeException e) { failed(e); }
         }
     }

@@ -100,6 +100,12 @@ final class FarService implements FarWorld, AutoCloseable {
     void real(RealLand land) { real = land; }
     int remade() { return remade.get(); }
 
+    /** Somebody looks at this world, and everything they asked for is there. */
+    boolean idle() {
+        Job j = job;
+        return !closed && asked == this && j.ready != null && j.open.isEmpty() && changed.isEmpty() && j.next.get() >= j.quick.size() + j.full.size();
+    }
+
     /** Real land has changed there. */
     void changed(List<FarView.Place> places) {
         for (var p : places) if (queued.add(p)) changed.add(p);

@@ -24,14 +24,42 @@ What a renderer sees of Farfield: planet radius, floor, request for tiles and th
 - L39 interface `Ready` — Takes what is finished, on a worker thread.
 - L52 `request(quick, full, built, ready)` — Makes tiles: first a rough version of every place in quick (a few milliseconds each), then the land of thos...
 - L55 `threads(count)` — How many threads make tiles, from now on; 0: as many as suit the processor.
-- L58 `caves()` — The caves of FarTile#CAVES are there.
-- L61 `of(dimension)` — @param dimension its id, as "minecraft:overworld"; null when there is no far land there
-- L64 `set(dimension, world)` — Farfield's side; null takes it away.
-- L66 class `Worlds`
-- L68 `Worlds()`
+- L59 `ahead(when)`
+- L62 `caves()` — The caves of FarTile#CAVES are there.
+- L65 `of(dimension)` — @param dimension its id, as "minecraft:overworld"; null when there is no far land there
+- L68 `set(dimension, world)` — Farfield's side; null takes it away.
+- L70 class `Worlds`
+- L72 `Worlds()`
 <!-- /auto -->
 
 ## `core/src/main/java/com/farfield/core/`
+
+### `core/src/main/java/com/farfield/core/BitCoder.java`
+Arithmetic coder whose odds come from several contexts mixed by weights that learn; the same path packs and unpacks. A change needs a new `RealStore.FORMAT`.
+<!-- auto -->
+- L10 class `BitCoder` — Packs yes and no by how likely each was: several memories ("contexts") say what followed when things looked...
+- L32 `begin()`
+- L39 `write()`
+- L41 `read(from)`
+- L50 `next()`
+- L55 `done()`
+- L56 `out(24)`
+- L60 `out(b)`
+- L65 — what the next bits look like
+- L66 `hash(a, b, c, d)` — ---- what the next bits look like
+- L67 `hash(a, b, c, d, e)`
+- L70 `context(kind, sub, a, b, c, d)` — @param kind of question, 0 to 15; sub: 0 to 15, picks the weights
+- L75 `context(kind, sub, a, b)`
+- L80 `spread(h, which)`
+- L83 `bit(node, b)` — @param node which of the bits that make up one answer
+- L106 `learn(odds, i, b)`
+- L112 `code(p, b)`
+- L124 — numbers
+- L126 `plain(bits, v)` — ---- numbers So many bits as they are.
+- L133 `name(bits, v)` — 0 to 2^bits - 1, no order between them.
+- L140 `number(from, v)` — 0 and up, small ones likely: counted one by one to 12, then by their length.
+- L150 `signed(v)`
+<!-- /auto -->
 
 ### `core/src/main/java/com/farfield/core/Daylight.java`
 Daylight of chunks nobody lit: straight down, then spreading, a square of chunks at once (`docs/ahead.md`).
@@ -82,83 +110,126 @@ Which tiles make up the land around a point (nested squares).
 - L31 `tiles(blockX, blockZ)` — All tiles, nearest level first; within a level from the middle outwards.
 <!-- /auto -->
 
-### `core/src/main/java/com/farfield/core/RealStore.java`
-The real land of a world on disk at every level, what was used last in memory; `put` takes new columns and brings the coarser levels up to date.
+### `core/src/main/java/com/farfield/core/RealCodec.java`
+A real tile in as few bytes as possible, column by column, told by the columns west and north (`docs/store.md`).
 <!-- auto -->
-- L18 class `RealStore` — The real land of a world on disk, at every level: 32 x 32 tiles a file, "level.x.z.far".
-- L20 class `Entry`
-- L33 `RealStore(dir, levels, toDisk, fromDisk)` — @param toDisk the lasting number of a block, from its number in this run of the game; fromDisk: back
-- L45 `get(level, x, z)` — Null when nothing real is known there.
-- L74 `put(now)` — Takes new columns of full detail and brings every coarser level up to date.
-- L103 `keep(p, t, changed)`
-- L115 `write(p, e)`
-- L123 `flush(most)` — Writes a part of what changed, so nobody waits long for the store.
-- L132 `file(p, make)`
-- L145 `bytes()` — What lies on disk, in bytes.
-- L151 `close()`
+- L10 class `RealCodec` — A real tile as bytes, for the disk: about a quarter of what deflate makes of it.
+- L26 `encode(t, names)` — @param names the number under which a block is kept: the game's own change with its mods
+- L28 `decode(bytes, level, x, z, blocks)` — Throws IllegalArgumentException for anything that is not such a tile.
+- L30 `RealCodec()`
+- L32 `RealCodec(t)` — Has the tile's own arrays, so it is not one that unpacks.
+- L37 `bits(n)`
+- L39 `pack(t, number)`
+- L53 `unpack(bytes, level, x, z, blocks)`
+- L66 `head(kept, wide, tints)`
+- L80 `has(i)`
+- L82 `body(whole, anyBuilt, tints)`
+- L107 `tint(i, w, n, tints)`
+- L117 `built(i, w, n)`
+- L127 `from(column)`
+- L128 `to(column)`
+- L129 `block(i, end)`
+- L132 `at(column, y)` — What a column has at height y: its block, -1 for air, -2 above it.
+- L141 `column(i, w, n, corner, other)`
+- L170 `room(r)`
+- L177 `height(y)`
+- L178 `side(at)`
+- L180 `open(i, end, y)` — Blocks of air up to the run, at most 12; 13: there is none.
+- L181 `up(y, we, ne)`
+- L186 `kind(r, k, y, gap, wk, nk, a, b, nw, nx, high)`
+- L202 `ground(i, w, n, corner, other, r)` — The first run's top follows the slope.
+- L215 `thick(r, k, y, gap, id, wt, nt, we, ne, high)`
+<!-- /auto -->
+
+### `core/src/main/java/com/farfield/core/RealStore.java`
+The real land of a world on disk (levels 0, 2, 4, 5; the others are made when asked for), what was used last in memory; `put` takes new columns and brings the coarser levels up to date.
+<!-- auto -->
+- L21 class `RealStore` — The real land of a world on disk: a file "x.z.far" for every 32 x 32 of the finest tiles.
+- L25 class `Entry`
+- L43 `RealStore(dir, levels, toDisk, fromDisk, solid)` — @param toDisk the lasting number of a block, from its number in this run of the game; fromDisk: back @param...
+- L55 `key(x, z)`
+- L58 `get(level, x, z)` — Null when nothing real is known there.
+- L90 `finer(p)`
+- L96 `ofFiner(parts, p)`
+- L103 `put(now)` — Takes new columns of full detail and brings every coarser level up to date.
+- L142 `keep(p, t, changed)`
+- L154 `write(p, e)`
+- L158 `write(p, e, packed)`
+- L165 `flush(most)` — Writes a part of what changed.
+- L166 record `Work`
+- L186 `file(p, make)`
+- L200 `unpacked()` — Tiles read from disk, and what unpacking one took, in ms.
+- L201 `unpackMs()`
+- L204 `bytes()` — What lies on disk, in bytes.
+- L210 `close()`
 <!-- /auto -->
 
 ### `core/src/main/java/com/farfield/core/RealTile.java`
 A tile that knows which columns are real; laid over a guessed one, updated column by column, made coarser with builds first.
 <!-- auto -->
-- L7 class `RealTile` — Columns read from real chunks: a tile that knows which of its columns are real, laid over a guessed one (#o...
-- L18 `RealTile(tile, have, built)`
-- L20 `has(c)`
-- L21 `built(c)`
-- L23 `count()`
-- L24 `whole()`
-- L27 class `Builder` — Collects columns in order; those left out are not real.
-- L32 `begin()`
-- L35 `copy(c, of, from)` — Column c of this tile is column from of that one.
-- L37 `copy(c, of, from, share)`
-- L43 `mark(c, share)` — After its runs and tints were given to #runs: column c is real.
-- L44 `runs()`
-- L45 `build(level, x, z)`
-- L48 `column(b, c, t, from)`
-- L57 `over(guess, b)` — The guessed tile with every real column in place of its own.
-- L64 `update(old, now, b)` — One with some columns taken from a newer tile of the same place; the others stay.
-- L81 `coarser(parts, level, x, z, b)` — The tile one level coarser.
-- L102 `top(t, c)`
-- L104 `same(o)`
-- L111 `sameColumn(c, o)` — Do both have the same land in column c?
+- L9 class `RealTile` — Columns read from real chunks: a tile that knows which of its columns are real, laid over a guessed one (#o...
+- L20 `RealTile(tile, have, built)`
+- L22 `has(c)`
+- L23 `built(c)`
+- L25 `count()`
+- L26 `whole()`
+- L29 class `Builder` — Collects columns in order; those left out are not real.
+- L34 `begin()`
+- L37 `copy(c, of, from)` — Column c of this tile is column from of that one.
+- L39 `copy(c, of, from, share)`
+- L45 `mark(c, share)` — After its runs and tints were given to #runs: column c is real.
+- L46 `runs()`
+- L47 `build(level, x, z)`
+- L50 `column(b, c, t, from)`
+- L59 `over(guess, b)` — The guessed tile with every real column in place of its own.
+- L66 `update(old, now, b)` — One with some columns taken from a newer tile of the same place; the others stay.
+- L83 `plain(solid, b)` — The same to look at, but simpler: blocks near the top of the ground that others hide on every side become w...
+- L112 `hides(hides, c, y)`
+- L125 `coarser(parts, level, x, z, b)` — The tile one level coarser.
+- L146 `top(t, c)`
+- L148 `same(o)`
+- L155 `sameColumn(c, o)` — Do both have the same land in column c?
 <!-- /auto -->
 
 ### `core/src/main/java/com/farfield/core/TileCodec.java`
 Tile to bytes and back, safe against damage.
 <!-- auto -->
-- L12 class `TileCodec` — A tile as bytes: like things together and heights as differences from the column before, then deflated.
-- L15 `TileCodec()`
-- L17 `encode(t)`
-- L24 `encode(t, names)` — @param names the number under which a block is kept: the game's own change with its mods
-- L32 `write(o, t, names)`
-- L50 `pack(raw)`
-- L63 `decode(bytes)` — Throws IllegalArgumentException for anything that is not a tile of this version.
-- L68 `decodeReal(bytes, blocks)`
-- L80 `read(in, blocks)`
-- L103 `unpack(bytes)`
-- L119 `count(n, in)` — A count that the bytes left could hold: a damaged tile must not ask for all memory.
-- L124 `below(v, limit)`
-- L129 `number(o, v)`
-- L130 `signed(o, v)`
-- L131 `signed(in)`
-- L132 `number(in)`
+- L11 class `TileCodec` — A tile as bytes: like things together and heights as differences from the column before, then deflated.
+- L14 `TileCodec()`
+- L16 `encode(t)`
+- L22 `write(o, t)`
+- L40 `pack(raw)`
+- L53 `decode(bytes)` — Throws IllegalArgumentException for anything that is not a tile of this version.
+- L58 `read(in)`
+- L81 `unpack(bytes)`
+- L97 `count(n, in)` — A count that the bytes left could hold: a damaged tile must not ask for all memory.
+- L102 `below(v, limit)`
+- L107 `number(o, v)`
+- L108 `signed(o, v)`
+- L109 `signed(in)`
+- L110 `number(in)`
 <!-- /auto -->
 
 ### `core/src/main/java/com/farfield/core/TileFile.java`
-32 x 32 tiles in one file; never writes over a tile, checksum for each.
+32 x 32 fine tiles and the coarser ones over them in one file; never writes over a tile, checksum for each, written anew without holes on closing.
 <!-- auto -->
-- L15 class `TileFile` — 32 x 32 tiles in one file: a table (where, how long), then the tiles in pieces of 256 bytes.
-- L23 `TileFile(path)`
-- L38 `pieces(bytes)`
-- L39 `index(x, z)`
-- L41 `has(i)`
-- L44 `read(i)` — Null when there is none, or it is damaged.
-- L56 `write(i, tile)`
-- L70 `read(b, from)`
-- L71 `write(b, to)`
-- L72 `sum(b)`
-- L74 `bytes()`
-- L75 `close()`
+- L17 class `TileFile` — The tiles of 32 x 32 of the finest ones, and the coarser ones over them that are kept: a table (where, how ...
+- L31 `keeps(level)`
+- L33 `region(level, v)` — The file a tile lies in, x or z.
+- L34 `index(level, x, z)`
+- L39 `TileFile(path)`
+- L55 `open()`
+- L56 `three(t)`
+- L57 `three(t, v)`
+- L58 `pieces(bytes)`
+- L60 `has(i)`
+- L63 `read(i)` — Null when there is none, or it is damaged.
+- L75 `write(i, tile)`
+- L93 `tighten()` — Without holes, as another file that then takes this one's place.
+- L104 `read(b, from)`
+- L105 `write(b, to)`
+- L106 `sum(b)`
+- L108 `close()`
 <!-- /auto -->
 
 ## `core/src/test/java/com/farfield/core/`
@@ -194,18 +265,25 @@ Codec, builder, damage and view layout tests.
 Tests of real tiles and their store: restart, towers from afar, damage.
 <!-- auto -->
 - L13 class `RealStoreTest`
-- L18 `chunk(tx, tz, cx, cz, ground, tower)` — One chunk of a tile: ground at a height, and if tower > 0 a tower of 5 x 5 on its middle.
-- L32 `top(t, c)`
-- L33 `highest(t)`
-- L34 `open()`
-- L36 `aTowerIsThereAfterARestartAndFromAfar()`
-- L55 `aTileWithGapsCanBeReadAgain()` — The builder had a tile of many tints before: what is left of it must not get into a tile with gaps, that on...
-- L63 `aTowerTakenDownGoesAtEveryLevel()`
-- L71 `onlyRealColumnsReplaceTheGuess()`
-- L79 `realColumnsLieOverAnEmptyGuess()` — Where a world ends nothing is guessed: such a tile has no colours either.
-- L84 `columnsOfOtherChunksStay()`
-- L94 `manyTilesManyTimes()`
-- L113 `aDamagedFileLosesTilesNotTheGame()`
+- L19 `chunk(tx, tz, cx, cz, ground, tower)` — One chunk of a tile: ground at a height, and if tower > 0 a tower of 5 x 5 on its middle.
+- L33 `top(t, c)`
+- L34 `highest(t)`
+- L35 `open()`
+- L37 `aTowerIsThereAfterARestartAndFromAfar()`
+- L56 `aTileWithGapsCanBeReadAgain()` — The builder had a tile of many tints before: what is left of it must not get into a tile with gaps, that on...
+- L64 `aTowerTakenDownGoesAtEveryLevel()`
+- L72 `onlyRealColumnsReplaceTheGuess()`
+- L80 `realColumnsLieOverAnEmptyGuess()` — Where a world ends nothing is guessed: such a tile has no colours either.
+- L85 `columnsOfOtherChunksStay()`
+- L95 `manyTilesManyTimes()`
+- L114 `aDamagedFileLosesTilesNotTheGame()`
+- L133 `wild(seed, level, x, z)` — Any land: caves, overhangs, plants, gaps, water, buildings.
+- L153 `whatIsPackedComesBackTheSame()`
+- L163 `damagedBytesAreNoTileOrAnotherOne()`
+- L174 `onlyHiddenBlocksBecomePlain()` — What can be seen from any side or from above, block by block.
+- L194 `at(r, c, y)`
+- L201 `levelsThatAreNotKeptAreTheSame()` — Levels that are not on disk are what they were when they were made, and a change is told at every level it ...
+- L223 `holesAreClosed()` — Written over and over, a file does not grow.
 <!-- /auto -->
 
 ## `mod/`
@@ -218,16 +296,16 @@ Build file: mod/build.gradle.
 ### `mod/src/main/java/com/farfield/mod/Ahead.java`
 When there is time to spare, and which square of real land is made next (`docs/ahead.md`).
 <!-- auto -->
-- L20 class `Ahead` — Makes the real land around the player while the game has nothing better to do (docs/ahead.md): first the vi...
-- L45 `Ahead(level, service, real)`
-- L56 `load()`
-- L61 `calm(me)` — One thread as long as the game has time to spare, all of them when the player has stood still for a while.
-- L66 `player()`
-- L76 `work(me)`
-- L106 `key(x, z)`
-- L109 `next()` — The nearest square that is not whole and nobody is at.
-- L130 `pause(ms)`
-- L136 `close()` — Before the world goes.
+- L21 class `Ahead` — Makes the real land around the player while the game has nothing better to do (docs/ahead.md): first the vi...
+- L46 `Ahead(level, service, real)`
+- L57 `load()`
+- L62 `calm(me)` — One thread as long as the game has time to spare (not with AHEAD_IDLE), all of them when the player has sto...
+- L68 `player()`
+- L78 `work(me)`
+- L108 `key(x, z)`
+- L111 `next()` — The nearest square that is not whole and nobody is at.
+- L132 `pause(ms)`
+- L138 `close()` — Before the world goes.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/AheadCheck.java`
@@ -288,10 +366,12 @@ A real chunk as columns of far land: only what shows from outside.
 - L189 `beside(c, fromEdge, by)` — Ground of the column by back; at the chunk's edge as if the slope went on.
 - L194 `cut(y)` — Takes away what lies below y.
 - L199 `add(from, to, id)`
-- L205 `kind(s)`
-- L212 `look(s)`
-- L229 `plant(s)`
-- L235 `ofTheLand(s)`
+- L209 `kind(s)` — The game's table of all blocks is far larger than the processor's cache: the few blocks of a chunk are reme...
+- L217 `kindAnew(s)`
+- L225 `solid(state)` — Can nobody look through it, as far land is drawn?
+- L230 `look(s)`
+- L247 `plant(s)`
+- L253 `ofTheLand(s)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/FarService.java`
@@ -310,22 +390,23 @@ The list of wanted tiles and the low-priority threads that make them; no locks.
 - L77 `seasons(x0, z0, step, across, y0, yStep, high...)`
 - L81 `request(quick, full, built, ready)`
 - L93 `threads(count)`
-- L98 `wake()`
-- L100 `real(land)`
-- L101 `remade()`
-- L104 `idle()` — Somebody looks at this world, and everything they asked for is there.
-- L110 `changed(places)` — Real land has changed there.
-- L115 `work(me)`
-- L139 `laid(guess, p, b)` — With the real chunks in it.
-- L144 `real(p)`
-- L146 `renew(maker, b, p)`
-- L162 `caves(maker, p)`
-- L171 `guess(maker, p)` — With its structures.
-- L180 `finished(j, p)` — Nothing more comes for this place in this request.
-- L185 `make(maker, b, j, i)`
-- L219 `build(maker, b, j, i)`
-- L235 `failed(what, p, e)`
-- L238 `close()` — Waits for the threads: the world's generator goes right after.
+- L100 `ahead(when)`
+- L102 `wake()`
+- L104 `real(land)`
+- L105 `remade()`
+- L108 `idle()` — Somebody looks at this world, and everything they asked for is there.
+- L114 `changed(places)` — Real land has changed there.
+- L119 `work(me)`
+- L143 `laid(guess, p, b)` — With the real chunks in it.
+- L148 `real(p)`
+- L150 `renew(maker, b, p)`
+- L166 `caves(maker, p)`
+- L175 `guess(maker, p)` — With its structures.
+- L184 `finished(j, p)` — Nothing more comes for this place in this request.
+- L189 `make(maker, b, j, i)`
+- L223 `build(maker, b, j, i)`
+- L239 `failed(what, p, e)`
+- L242 `close()` — Waits for the threads: the world's generator goes right after.
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Farfield.java`
@@ -597,16 +678,17 @@ One far tile from Geoforge's LodColumns, full or rough.
 - L11 class `TileMaker` — Makes tiles from Geoforge's own answer to "what is at this column", without any chunk.
 - L24 `segment(c, from, to, s)`
 - L32 `tints(c, grass, foliage, water)`
-- L34 `turn(c)`
-- L35 `writeRow()`
-- L47 `segment(c, from, to, s)`
-- L54 `tints(c, grass, foliage, water)`
-- L59 `TileMaker(gen, structures)`
-- L62 `complete()` — After make: are the structures in it, too?
-- L65 `make(level, x, z, wait)` — @param wait for structures nobody has built yet; else the tile comes without any of them (#complete)
-- L74 `makeRough(level, x, z)` — The same tile from a quarter of the samples or fewer, for a first look at a whole view.
-- L85 `makeCaves(level, x, z)` — The deep caves under the tile (level: that of the land above, narrow columns only).
-- L93 `structures(level, x, z, stop)`
+- L37 `id(s)`
+- L44 `turn(c)`
+- L45 `writeRow()`
+- L57 `segment(c, from, to, s)`
+- L64 `tints(c, grass, foliage, water)`
+- L69 `TileMaker(gen, structures)`
+- L72 `complete()` — After make: are the structures in it, too?
+- L75 `make(level, x, z, wait)` — @param wait for structures nobody has built yet; else the tile comes without any of them (#complete)
+- L84 `makeRough(level, x, z)` — The same tile from a quarter of the samples or fewer, for a first look at a whole view.
+- L95 `makeCaves(level, x, z)` — The deep caves under the tile (level: that of the land above, narrow columns only).
+- L103 `structures(level, x, z, stop)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/Trees.java`

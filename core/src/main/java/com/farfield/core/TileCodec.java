@@ -3,12 +3,11 @@ package com.farfield.core;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.function.IntUnaryOperator;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
-/** A tile as bytes: like things together and heights as differences from the column before, then deflated. About 1 to 2 bytes a column. */
+/** A tile as bytes: like things together and heights as differences from the column before, then deflated. Fast, for memory; the disk has {@link RealCodec}. */
 public final class TileCodec {
     private static final byte VERSION = 1;
 
@@ -16,24 +15,15 @@ public final class TileCodec {
 
     public static byte[] encode(FarTile t) {
         var o = new ByteArrayOutputStream(FarTile.COLUMNS * 8);
-        write(o, t, IntUnaryOperator.identity());
+        write(o, t);
         return pack(o.toByteArray());
     }
 
-    /** @param names the number under which a block is kept: the game's own change with its mods */
-    static byte[] encode(RealTile t, IntUnaryOperator names) {
-        var o = new ByteArrayOutputStream(FarTile.COLUMNS * 8);
-        write(o, t.tile, names);
-        for (long l : t.have) for (int i = 0; i < 64; i += 8) o.write((int) (l >>> i));
-        o.write(t.built, 0, t.built.length);
-        return pack(o.toByteArray());
-    }
-
-    private static void write(ByteArrayOutputStream o, FarTile t, IntUnaryOperator names) {
+    private static void write(ByteArrayOutputStream o, FarTile t) {
         o.write(VERSION);
         number(o, t.level); signed(o, t.x); signed(o, t.z);
         number(o, t.palette.length);
-        for (int p : t.palette) number(o, names.applyAsInt(p));
+        for (int p : t.palette) number(o, p);
         number(o, t.tints.length);
         for (int[] v : t.tints) for (int c : v) number(o, c);
         int most = 0;
@@ -61,27 +51,15 @@ public final class TileCodec {
 
     /** Throws IllegalArgumentException for anything that is not a tile of this version. */
     public static FarTile decode(byte[] bytes) {
-        try { return read(unpack(bytes), IntUnaryOperator.identity()); }
+        try { return read(unpack(bytes)); }
         catch (java.nio.BufferUnderflowException e) { throw new IllegalArgumentException("tile ends early", e); }
     }
 
-    static RealTile decodeReal(byte[] bytes, IntUnaryOperator blocks) {
-        ByteBuffer in = unpack(bytes);
-        try {
-            FarTile t = read(in, blocks);
-            long[] have = new long[FarTile.N];
-            for (int j = 0; j < have.length; j++) for (int i = 0; i < 64; i += 8) have[j] |= (in.get() & 255L) << i;
-            byte[] built = new byte[FarTile.COLUMNS];
-            in.get(built);
-            return new RealTile(t, have, built);
-        } catch (java.nio.BufferUnderflowException e) { throw new IllegalArgumentException("tile ends early", e); }
-    }
-
-    private static FarTile read(ByteBuffer in, IntUnaryOperator blocks) {
+    private static FarTile read(ByteBuffer in) {
         if (in.get() != VERSION) throw new IllegalArgumentException("not a tile of version " + VERSION);
         int level = number(in), x = signed(in), z = signed(in);
         int[] palette = new int[count(number(in), in)];
-        for (int i = 0; i < palette.length; i++) palette[i] = blocks.applyAsInt(number(in));
+        for (int i = 0; i < palette.length; i++) palette[i] = number(in);
         int[][] tints = new int[count(number(in), in)][3];
         for (int[] v : tints) for (int i = 0; i < 3; i++) v[i] = number(in);
         int[] start = new int[FarTile.COLUMNS + 1];

@@ -1,5 +1,6 @@
 package com.farfield.mod;
 
+import com.farfield.api.FarWorld;
 import com.farfield.core.FarTile;
 import com.farfield.core.FarView;
 import com.farfield.core.RealTile;
@@ -20,7 +21,7 @@ import java.util.function.BooleanSupplier;
 final class Ahead implements AutoCloseable {
     /** Squares are tiles of level 2: 16 x 16 chunks. */
     private static final int LEVEL = 2, TILES = 1 << LEVEL;
-    /** So many squares to every side of the player: 128 chunks. Farther out a column of the picture is four blocks wide, and every chunk takes about 3 KB of disk. */
+    /** So many squares to every side of the player: 128 chunks. Farther out a column of the picture is four blocks wide, and every chunk takes 100 to 200 bytes of disk. */
     private static final int REACH = 8;
     private static final int THREADS = Math.clamp(Runtime.getRuntime().availableProcessors() / 4, 1, 4);
     /** A tick may take 50 ms. */
@@ -57,10 +58,11 @@ final class Ahead implements AutoCloseable {
         return ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os ? os.getCpuLoad() : 0;
     }
 
-    /** One thread as long as the game has time to spare, all of them when the player has stood still for a while. */
+    /** One thread as long as the game has time to spare (not with AHEAD_IDLE), all of them when the player has stood still for a while. */
     private boolean calm(int me) {
         long now = System.nanoTime();
-        return service.idle() && real.quietSince() + QUIET_NANOS < now && level.getServer().getAverageTickTimeNanos() < TICK_NANOS && (me == 0 || movedAt + IDLE_NANOS < now);
+        int when = service.ahead;
+        return when != FarWorld.AHEAD_OFF && service.idle() && real.quietSince() + QUIET_NANOS < now && level.getServer().getAverageTickTimeNanos() < TICK_NANOS && (me == 0 && when == FarWorld.AHEAD_ALWAYS || movedAt + IDLE_NANOS < now);
     }
 
     private boolean player() {

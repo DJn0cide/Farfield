@@ -202,11 +202,29 @@ final class ChunkReader {
         found++;
     }
 
+    private final BlockState[] seen = new BlockState[256];
+    private final int[] kindOf = new int[256];
+
+    /** The game's table of all blocks is far larger than the processor's cache: the few blocks of a chunk are remembered here. */
     private int kind(BlockState s) {
+        int h = s.hashCode(), i = (h ^ h >>> 8 ^ h >>> 16) & 255;
+        if (seen[i] == s) return kindOf[i];
+        int k = kindAnew(s);
+        seen[i] = s;
+        return kindOf[i] = k;
+    }
+
+    private int kindAnew(BlockState s) {
         int id = Block.getId(s);
         if (id >= kinds.length) kinds = Arrays.copyOf(kinds, Math.max(id + 1, kinds.length * 2));
         int k = kinds[id];
         return k != 0 ? k : (kinds[id] = KNOWN | look(s));
+    }
+
+    /** Can nobody look through it, as far land is drawn? Leaves have no holes there. */
+    boolean solid(int state) {
+        int k = kind(Block.stateById(state)) & ~KNOWN;
+        return k != 0 && (k & (PLANT | SNOWY)) == 0 && (k & NUMBER) != WATER;
     }
 
     private static int look(BlockState s) {

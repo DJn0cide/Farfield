@@ -1,5 +1,7 @@
 package com.farfield.core;
 
+import java.util.function.IntPredicate;
+
 /**
  * Columns read from real chunks: a tile that knows which of its columns are real, laid over a guessed one ({@link #over}). Coarser ones are made of
  * four finer ones, so a place that was seen once is right at every distance.
@@ -69,6 +71,48 @@ public final class RealTile {
             if (from.has(c)) b.copy(c, from, c);
         }
         return b.build(now.tile.level, now.tile.x, now.tile.z);
+    }
+
+    /** So many blocks under a top may be of another kind than what lies deeper (the reader's skin). */
+    private static final int SKIN = 4;
+
+    /**
+     * The same to look at, but simpler: blocks near the top of the ground that others hide on every side become what the second block from the top is, so specks of ore and
+     * gravel under a meadow take no room. At the tile's edge, where a neighbour is unknown, all stays.
+     */
+    public RealTile plain(IntPredicate solid, Builder b) {
+        FarTile t = tile;
+        boolean[] hides = new boolean[t.palette.length];
+        for (int i = 0; i < hides.length; i++) hides[i] = solid.test(t.palette[i]);
+        b.begin();
+        FarTile.Builder to = b.runs();
+        for (int c = 0; c < COLUMNS; c++) {
+            if (!has(c)) continue;
+            int x = c & 63, z = c >> 6, end = t.start[c + 1];
+            boolean inside = x > 0 && x < 63 && z > 0 && z < 63 && has(c - 1) && has(c + 1) && has(c - N) && has(c + N);
+            if (t.tints.length > 0) { int[] tint = t.tints[t.tint[c] & 0xFFFF]; to.tints(c, tint[0], tint[1], tint[2]); }
+            for (int i = t.start[c], j; i < end; i = j + 1) {                   // i to j: blocks without a gap that hide
+                boolean hide = hides[t.block[i] & 0xFFFF];
+                for (j = i; hide && j + 1 < end && t.bottom[j + 1] == t.top[j] && hides[t.block[j + 1] & 0xFFFF]; ) j++;
+                int high = t.top[j], from = Math.max(t.bottom[i] + 1, high - SKIN), second = 0;
+                if (!inside || !hide || high - 1 <= from) { for (int k = i; k <= j; k++) to.run(c, t.bottom[k], t.top[k], t.palette[t.block[k] & 0xFFFF]); continue; }
+                for (int k = i; k <= j; k++) if (high - 2 >= t.bottom[k] && high - 2 < t.top[k]) second = t.palette[t.block[k] & 0xFFFF];
+                for (int k = i; k <= j; k++) {
+                    int id = t.palette[t.block[k] & 0xFFFF], y = Math.min(t.top[k], from);
+                    to.run(c, t.bottom[k], y, id);
+                    for (y = Math.max(t.bottom[k], from); y < t.top[k]; y++)
+                        to.run(c, y, y + 1, y < high - 1 && id != second && hides(hides, c - 1, y) && hides(hides, c + 1, y) && hides(hides, c - N, y) && hides(hides, c + N, y) ? second : id);
+                }
+            }
+            b.mark(c, built(c));
+        }
+        return b.build(t.level, t.x, t.z);
+    }
+
+    private boolean hides(boolean[] hides, int c, int y) {
+        FarTile t = tile;
+        for (int i = t.start[c]; i < t.start[c + 1]; i++) if (y < t.top[i]) return y >= t.bottom[i] && hides[t.block[i] & 0xFFFF];
+        return false;
     }
 
     /**

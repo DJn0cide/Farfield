@@ -55,7 +55,7 @@ final class RealLand implements AutoCloseable {
         reader = new ChunkReader(level);
         Path dir = level.getServer().getWorldPath(LevelResource.ROOT).resolve("farfield");
         if (level.dimension() != net.minecraft.world.level.Level.OVERWORLD) dir = dir.resolve(level.dimension().location().toString().replace(':', '/'));
-        String about = "reader " + READER + ", " + land.about();
+        String about = "reader " + READER + ", store " + RealStore.FORMAT + ", " + land.about();
         Path note = dir.resolve("about.txt");
         Files.createDirectories(dir);
         if (!Files.exists(note) || !Files.readString(note).equals(about)) {
@@ -65,7 +65,7 @@ final class RealLand implements AutoCloseable {
             Files.writeString(note, about);
         }
         Names names = new Names(dir.resolve("blocks.txt"));
-        store = new RealStore(dir, 8, names::lasting, names::now);
+        store = new RealStore(dir, 8, names::lasting, names::now, reader::solid);
         before = dir.resolve("regions.txt");
         findSaved();
         thread.setDaemon(true);
@@ -269,7 +269,7 @@ final class RealLand implements AutoCloseable {
         take(marked);
         try {
             store.close();
-            Farfield.LOG.info(String.format("real land: %d chunks read, %.2f ms each, %d tiles changed, %.1f MB on disk", chunks, chunks == 0 ? 0 : nanos * 1e-6 / chunks, tiles, store.bytes() / 1048576.0));
+            Farfield.LOG.info(String.format("real land: %d chunks read, %.2f ms each, %d tiles changed, %d tiles unpacked, %.2f ms each, %.1f MB on disk", chunks, chunks == 0 ? 0 : nanos * 1e-6 / chunks, tiles, store.unpacked(), store.unpackMs(), store.bytes() / 1048576.0));
         } catch (IOException | RuntimeException e) { failed(e); }
     }
 

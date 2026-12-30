@@ -26,11 +26,21 @@ final class TileMaker implements Land.Maker {
             int i = c % across, n = used[i];
             if (n > 0) from = Math.max(from, runs[i][n * 3 - 2]);
             if (to <= from || n == 64) return;
-            runs[i][n * 3] = from; runs[i][n * 3 + 1] = to; runs[i][n * 3 + 2] = Block.getId(s);
+            runs[i][n * 3] = from; runs[i][n * 3 + 1] = to; runs[i][n * 3 + 2] = id(s);
             used[i] = n + 1;
         }
         @Override public void tints(int c, int grass, int foliage, int water) { turn(c); int[] t = colours[c % across]; t[0] = grass; t[1] = foliage; t[2] = water; }
     };
+    /** The game's table of all blocks is far larger than the processor's cache: the few blocks of a tile are remembered here. */
+    private final BlockState[] seen = new BlockState[256];
+    private final int[] numbers = new int[256];
+    private int id(BlockState s) {
+        int h = s.hashCode(), i = (h ^ h >>> 8 ^ h >>> 16) & 255;
+        if (seen[i] == s) return numbers[i];
+        seen[i] = s;
+        return numbers[i] = Block.getId(s);
+    }
+
     private void turn(int c) { if (c / across != row) writeRow(); }
     private void writeRow() {
         for (int j = 0; j < wide; j++) for (int x = 0; x < FarTile.N; x++) {
@@ -48,7 +58,7 @@ final class TileMaker implements Land.Maker {
             if (c != column) { column = c; end = Integer.MIN_VALUE; }
             from = Math.max(from, end);        // Geoforge lets a building or tree start inside the ground
             if (to <= from) return;
-            b.run(c, from, to, Block.getId(s));
+            b.run(c, from, to, id(s));
             end = to;
         }
         @Override public void tints(int c, int grass, int foliage, int water) { if (c == 0) column = -1; b.tints(c, grass, foliage, water); }

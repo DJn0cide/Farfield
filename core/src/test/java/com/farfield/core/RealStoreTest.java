@@ -11,6 +11,7 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RealStoreTest {
+    private static final int WATER = 5;
     @TempDir Path dir;
     private final RealTile.Builder b = new RealTile.Builder();
 
@@ -31,7 +32,7 @@ class RealStoreTest {
 
     private static int top(FarTile t, int c) { return t.start[c] == t.start[c + 1] ? Integer.MIN_VALUE : t.top[t.start[c + 1] - 1]; }
     private static int highest(FarTile t) { int m = Integer.MIN_VALUE; for (int c = 0; c < 4096; c++) m = Math.max(m, top(t, c)); return m; }
-    private RealStore open() throws Exception { return new RealStore(dir, 8, i -> i + 1000, i -> i - 1000); }
+    private RealStore open() throws Exception { return new RealStore(dir, 8, i -> i + 1000, i -> i - 1000, i -> i != WATER); }
 
     @Test void aTowerIsThereAfterARestartAndFromAfar() throws Exception {
         try (RealStore s = open()) {
@@ -112,7 +113,7 @@ class RealStoreTest {
 
     @Test void aDamagedFileLosesTilesNotTheGame() throws Exception {
         try (RealStore s = open()) { s.put(List.of(chunk(0, 0, 0, 0, 70, 0), chunk(1, 0, 0, 0, 71, 0))); }
-        Path f = dir.resolve("0.0.0.far");
+        Path f = dir.resolve("0.0.far");
         Random r = new Random(6);
         byte[] good = Files.readAllBytes(f);
         for (int k = 0; k < 50; k++) {
@@ -126,5 +127,106 @@ class RealStoreTest {
                 assertEquals(72, highest(s.get(0, 0, 0).tile));
             }
         }
+    }
+
+    /** Any land: caves, overhangs, plants, gaps, water, buildings. */
+    private RealTile wild(long seed, int level, int x, int z) {
+        Random r = new Random(seed);
+        b.begin();
+        boolean gaps = r.nextInt(3) == 0;
+        int g = r.nextInt(300) - 60, kinds = 1 + r.nextInt(30);
+        for (int c = 0; c < 4096; c++) {
+            if (gaps && r.nextInt(5) == 0) continue;
+            g += r.nextInt(3) - 1;
+            int y = -64 + (r.nextInt(50) == 0 ? r.nextInt(9) : 0);
+            if (r.nextInt(400) != 0) for (int k = 0, n = 1 + r.nextInt(6); k < n; k++) {
+                int to = k == 0 ? Math.max(y + 1, g) : y + 1 + (r.nextInt(30) == 0 ? r.nextInt(3000) : r.nextInt(5));
+                b.runs().run(c, y, to, r.nextInt(kinds));
+                y = to + (r.nextInt(3) == 0 ? r.nextInt(40) : 0);
+            }
+            b.runs().tints(c, r.nextInt(4), 5, r.nextInt(2));
+            b.mark(c, r.nextInt(9) == 0 ? r.nextInt(256) : 0);
+        }
+        return b.build(level, x, z);
+    }
+
+    @Test void whatIsPackedComesBackTheSame() {
+        for (int i = 0; i < 60; i++) {
+            RealTile t = wild(i, i % 6, i - 30, 7 * i);
+            RealTile u = RealCodec.decode(RealCodec.encode(t, k -> k * 3 + 1), i % 6, i - 30, 7 * i, k -> (k - 1) / 3);
+            assertTrue(u.same(t), "tile " + i);
+        }
+        RealTile none = b.begin().build(0, 0, 0);
+        assertTrue(RealCodec.decode(RealCodec.encode(none, k -> k), 0, 0, 0, k -> k).same(none));
+    }
+
+    @Test void damagedBytesAreNoTileOrAnotherOne() {
+        byte[] good = RealCodec.encode(wild(3, 0, 0, 0), k -> k);
+        Random r = new Random(8);
+        for (int k = 0; k < 300; k++) {
+            byte[] bad = java.util.Arrays.copyOf(good, k % 3 == 0 ? r.nextInt(good.length) : good.length);
+            for (int i = 0; i < 5 && bad.length > 0; i++) bad[r.nextInt(bad.length)] ^= (byte) (1 + r.nextInt(255));
+            try { RealCodec.decode(bad, 0, 0, 0, n -> n); } catch (IllegalArgumentException expected) { }
+        }
+    }
+
+    /** What can be seen from any side or from above, block by block. */
+    @Test void onlyHiddenBlocksBecomePlain() {
+        int gone = 0;
+        for (int i = 0; i < 12; i++) {
+            RealTile t = wild(100 + i, 0, 0, 0), p = t.plain(k -> k != WATER, new RealTile.Builder());
+            for (int c = 0; c < 4096; c++) {
+                assertEquals(t.has(c), p.has(c));
+                assertEquals(t.built(c), p.built(c));
+                for (int y = -64; y < 400; y++) {
+                    int a = at(t, c, y), q = at(p, c, y);
+                    if (a == q) continue;
+                    gone++;
+                    int x = c & 63, z = c >> 6;
+                    assertTrue(x > 0 && x < 63 && z > 0 && z < 63, "at the edge");
+                    for (int n : new int[]{at(t, c - 1, y), at(t, c + 1, y), at(t, c - 64, y), at(t, c + 64, y), at(t, c, y + 1), at(t, c, y - 1), a, q}) assertTrue(n >= 0 && n != WATER, "it was seen");
+                }
+            }
+        }
+        assertTrue(gone > 100);
+    }
+
+    private static int at(RealTile r, int c, int y) {
+        FarTile t = r.tile;
+        for (int i = t.start[c]; i < t.start[c + 1]; i++) if (y >= t.bottom[i] && y < t.top[i]) return t.palette[t.block[i]];
+        return -1;
+    }
+
+    /** Levels that are not on disk are what they were when they were made, and a change is told at every level it reaches. */
+    @Test void levelsThatAreNotKeptAreTheSame() throws Exception {
+        Random r = new Random(4);
+        var tiles = new java.util.HashMap<FarView.Place, RealTile>();
+        try (RealStore s = open()) {
+            for (int i = 0; i < 40; i++) {
+                int x = r.nextInt(12) - 6, z = r.nextInt(12) - 6;
+                var before = new java.util.HashMap<FarView.Place, RealTile>();
+                for (int l = 0; l < 8; l++) before.put(new FarView.Place(l, x >> l, z >> l), s.get(l, x >> l, z >> l));
+                var told = s.put(List.of(wild(i, 0, x, z)));
+                for (var e : before.entrySet()) {
+                    var p = e.getKey();
+                    RealTile now = s.get(p.level(), p.x(), p.z());
+                    assertEquals(now != null && !now.same(e.getValue()), told.contains(p), "told of " + p);
+                    tiles.put(p, now);
+                }
+                if (i % 7 == 0) s.flush(5);
+            }
+        }
+        try (RealStore s = open()) { for (var e : tiles.entrySet()) { var p = e.getKey(); RealTile t = s.get(p.level(), p.x(), p.z()); assertTrue(t == null ? e.getValue() == null : t.same(e.getValue()), "level " + p.level()); } }
+    }
+
+    /** Written over and over, a file does not grow. */
+    @Test void holesAreClosed() throws Exception {
+        long once, often;
+        try (RealStore s = open()) { for (int i = 0; i < 40; i++) s.put(List.of(wild(i, 0, i, 0))); }
+        try (RealStore s = open()) { once = s.bytes(); }
+        for (int k = 1; k < 4; k++) try (RealStore s = open()) { for (int i = 0; i < 40; i++) { s.put(List.of(wild(i + 1000 * k, 0, i, 0))); s.flush(99); } }
+        for (int i = 0; i < 40; i++) try (RealStore s = open()) { s.put(List.of(wild(i, 0, i, 0))); if (i < 39) i += 9; }
+        try (RealStore s = open()) { often = s.bytes(); assertNotNull(s.get(0, 39, 0)); }
+        assertTrue(often < once * 1.3 + 65536, once + " then " + often);
     }
 }

@@ -21,6 +21,7 @@ Margins: features on the 16 x 16 and one chunk around (trees reach over), terrai
 - **A real chunk wins.** What the game loaded or saved is never replaced by a private one: only columns that are not real are filled.
 - **Only with time to spare:** every tile of the view is done, the server's ticks are short, and no chunk was loaded for a moment.
 - What was made ahead is kept in the store like any real land, so it is made once.
+- **Setting** (Halcyon, Far land page, "Real far land"; `FarWorld.ahead`): Off, When idle (only the second half of the next rule), Always (the default).
 
 - One thread at lowest priority while the player moves about, a quarter of the processor's threads (at most 4) once they have stood still for 15 seconds. Above 70 % load of the whole
   processor nothing new is begun. What is begun waits when the game gets busy; it is not thrown away.

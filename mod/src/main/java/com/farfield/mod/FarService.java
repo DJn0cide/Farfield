@@ -95,6 +95,10 @@ final class FarService implements FarWorld, AutoCloseable {
         wake();
     }
 
+    /** What was asked for ({@link Ahead} looks here); before anybody asks nobody looks at far land either. */
+    volatile int ahead = AHEAD_ALWAYS;
+    @Override public void ahead(int when) { ahead = when; }
+
     private void wake() { for (Thread t : threads) LockSupport.unpark(t); }        // unpark takes null
 
     void real(RealLand land) { real = land; }

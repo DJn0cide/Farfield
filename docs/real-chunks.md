@@ -6,7 +6,7 @@ server tick time, at most 3 KB for a changed chunk.
 ## How it works
 | Part | What it does |
 |---|---|
-| `mod/ChunkReader` | One chunk as columns of far land: only what shows from outside. Air with less than 4 of daylight is inside something and is filled; four real blocks under every top, then stone, down to where a neighbour's ground lets one look. Snow layers colour what they lie on, plants and carpets are left out, lamps stay |
+| `mod/ChunkReader` | One chunk as columns of far land: only what shows from outside. Air with less than 4 of daylight is inside something and is filled; four real blocks under every top, then stone, down to where a neighbour's ground lets one look. Snow layers colour what they lie on, plants and carpets stand on the ground as a run of their own (READER 3; the renderer draws them or tints the block; not in worlds without daylight), vines and the like are left out, lamps stay |
 | `mod/RealLand` | The server's thread notes a loaded or changed chunk in a map, nothing more. One thread of the lowest priority reads the noted chunks once a second (a round later, so their light is right) and stores them. After that it reads the world's region files, nearest first, for what was built before |
 | `mod/SavedChunks` | A region file, read past the game. Only this version's finished chunks with light |
 | `core/RealTile` | A tile that knows which columns are real; laid over the guessed tile column by column. Coarser ones from four finer ones |

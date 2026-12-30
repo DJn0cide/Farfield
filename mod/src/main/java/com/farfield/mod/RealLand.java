@@ -32,7 +32,7 @@ import java.util.function.Consumer;
  */
 final class RealLand implements AutoCloseable {
     /** Raise it when the same chunk would be read as something else. */
-    private static final int READER = 2;
+    private static final int READER = 3;
     private static final int ROUND_MS = 1000;
     private static final Map<ServerLevel, RealLand> ALL = new ConcurrentHashMap<>();
 

@@ -39,8 +39,8 @@ final class ChunkReader {
     private static final int STONE = Block.getId(Blocks.STONE.defaultBlockState()), WATER = Block.getId(Blocks.WATER.defaultBlockState()),
             SNOW = Block.getId(Blocks.SNOW_BLOCK.defaultBlockState());
 
-    /** What a block becomes: 0 nothing, else its number; SNOWY: colours what it lies on; BUILT: not of the land. */
-    private static final int KNOWN = 1 << 31, SNOWY = 1 << 30, BUILT = 1 << 29, NUMBER = BUILT - 1;
+    /** What a block becomes: 0 nothing, else its number; SNOWY: colours what it lies on; BUILT: not of the land; PLANT: a flower, grass, a carpet: no body, but seen. */
+    private static final int KNOWN = 1 << 31, SNOWY = 1 << 30, BUILT = 1 << 29, PLANT = 1 << 28, NUMBER = PLANT - 1;
     private int[] kinds = new int[1 << 15];
 
     /** A world without daylight (Nether, End): everything that borders on air may be seen. What lies deeper than {@link #SKIN} blocks is this block; 0: a world with daylight. */
@@ -129,6 +129,10 @@ final class ChunkReader {
                 if (deep && y < end) break;                                  // nothing open below: stone to the bottom
                 int kind = in.blocks[s] == null ? KNOWN : kind(in.blocks[s].get(x, y & 15, z)), id = kind & NUMBER;
                 if ((kind & SNOWY) != 0) { snowy = true; continue; }
+                if ((kind & PLANT) != 0) {                                   // a run of its own on the ground, where daylight falls on it
+                    if (!snowy && (light[s] == null ? even[s] : light[s].get(x, y & 15, z)) >= OPEN) { add(y, y + 1, id); skin = 0; last = 0; shade = 0; continue; }
+                    id = 0;
+                }
                 if (id == 0) {
                     int l = light[s] == null ? even[s] : light[s].get(x, y & 15, z);
                     if (l >= OPEN) { skin = 0; last = 0; shade = 0; continue; }
@@ -168,6 +172,7 @@ final class ChunkReader {
         for (int i = 0; i < n; i++) {
             var b = in.blocks[i >> 4];
             col[i] = b == null ? 0 : kind(b.get(x, i & 15, z)) & ~(KNOWN | SNOWY);
+            if ((col[i] & PLANT) != 0) col[i] = 0;
             near[i] = air = col[i] == 0 ? 0 : air + 1;                     // blocks down to the air below
         }
         air = 0;
@@ -215,9 +220,16 @@ final class ChunkReader {
             body = !shape.isEmpty() && shape.max(net.minecraft.core.Direction.Axis.Y) > 0.2;
         } catch (RuntimeException e) { /* a block that wants a real world: take it as whole */ }
         if (!body && f.getType().isSame(Fluids.WATER)) return WATER;
+        if (!body && s.getLightEmission() < 10 && s.getRenderShape() == RenderShape.MODEL && f.isEmpty() && plant(s)) return Block.getId(s) | PLANT;
         if (!body && s.getLightEmission() < 10 || s.getRenderShape() == RenderShape.INVISIBLE) return 0;
         BlockState plain = s.getBlock().defaultBlockState();
         return Block.getId(plain.getLightEmission() == s.getLightEmission() ? plain : s) | (ofTheLand(s) ? 0 : BUILT);
+    }
+
+    private static boolean plant(BlockState s) {
+        Block b = s.getBlock();
+        return b instanceof net.minecraft.world.level.block.BushBlock || b instanceof net.minecraft.world.level.block.SugarCaneBlock || b instanceof net.minecraft.world.level.block.CarpetBlock
+                || s.is(BlockTags.FLOWERS) || s.is(BlockTags.SAPLINGS);
     }
 
     private static boolean ofTheLand(BlockState s) {

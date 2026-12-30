@@ -284,13 +284,14 @@ A real chunk as columns of far land: only what shows from outside.
 - L72 class `Source` — What is needed of a chunk, from the game's memory or from its file.
 - L88 `read(chunk)`
 - L107 `read(in)`
-- L164 `dark(in, x, z, top)` — The column without a thought of light, into #down.
-- L184 `beside(c, fromEdge, by)` — Ground of the column by back; at the chunk's edge as if the slope went on.
-- L189 `cut(y)` — Takes away what lies below y.
-- L194 `add(from, to, id)`
-- L200 `kind(s)`
-- L207 `look(s)`
-- L223 `ofTheLand(s)`
+- L168 `dark(in, x, z, top)` — The column without a thought of light, into #down.
+- L189 `beside(c, fromEdge, by)` — Ground of the column by back; at the chunk's edge as if the slope went on.
+- L194 `cut(y)` — Takes away what lies below y.
+- L199 `add(from, to, id)`
+- L205 `kind(s)`
+- L212 `look(s)`
+- L229 `plant(s)`
+- L235 `ofTheLand(s)`
 <!-- /auto -->
 
 ### `mod/src/main/java/com/farfield/mod/FarService.java`

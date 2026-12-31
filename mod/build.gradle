@@ -48,4 +48,7 @@ processResources {
 }
 
 // Ship the pure-Java core inside the mod jar.
-jar { from(project(':core').sourceSets.main.output) }
+jar {
+    from(project(':core').sourceSets.main.output)
+    from(rootProject.file('LICENSE')) { rename { 'LICENSE_Farfield' } }
+}

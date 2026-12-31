@@ -4,7 +4,7 @@ base { archivesName = 'farfield' }
 repositories { mavenCentral() }
 
 // Geoforge and the pack, from its own checkout (build Geoforge first). Farfield does nothing without Geoforge
-def geoforge = file('../../ModCreation/mod')
+def geoforge = [file('../../Geoforge/mod'), file('../../ModCreation/mod')].find { it.exists() } ?: file('../../Geoforge/mod')      // its repository, beside this one
 def geoforgeJar = new File(project.findProperty('geoforgeJar') ?: "$geoforge/build/libs/geoforge-0.1.0.jar")      // -PgeoforgeJar=<file>: another build
 if (!geoforgeJar.exists()) throw new GradleException("Build Geoforge first: $geoforgeJar is missing")
 
@@ -14,7 +14,7 @@ loom {
     runs {
         // Geoforge's own dev server folder: its world and settings are what we test against. Never both at once
         server {
-            runDir '../../ModCreation/mod/run'
+            runDir "../../${geoforge.parentFile.name}/mod/run"
             programArgs '--port', '25601'      // the projects' test servers each have their own
             vmArgs '-Xmx12G', '-XX:+UseZGC', '-XX:+ZGenerational'
             // -Pcapture="name:x,z;name:x,z": writes those views into captures/ and stops ("name:mountain" looks for one)

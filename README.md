@@ -7,7 +7,7 @@ Works out the land far beyond the loaded chunks, for Geoforge planets and for th
 - Halcyon, to see the land
 
 ## Build
-`./gradlew build` with Java 21. The jar lands in `mod/build/libs`.
+Build Geoforge first, in a folder named `Geoforge` beside this one, then `./gradlew build` with Java 21. The jar lands in `mod/build/libs`.
 
 ## Licence
 [MIT](LICENSE). You may use, read, change and share it, also in modpacks, as long as you keep the credit to DJn0cide.

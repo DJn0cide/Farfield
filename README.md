@@ -1,5 +1,7 @@
 # Farfield
 
+![Snowy mountains and a lake seen from high up, with land out to the horizon, drawn by Halcyon](docs/images/far-land.webp)
+
 Works out the land far beyond the loaded chunks, for Geoforge planets and for the game's own worlds. It draws nothing itself: a renderer such as Halcyon shows it.
 
 ## Needs
